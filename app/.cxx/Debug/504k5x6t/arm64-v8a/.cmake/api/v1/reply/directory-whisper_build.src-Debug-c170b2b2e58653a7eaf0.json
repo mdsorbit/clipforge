@@ -1,0 +1,14 @@
+{
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : [],
+		"nodes" : []
+	},
+	"installers" : [],
+	"paths" : 
+	{
+		"build" : "whisper_build/src",
+		"source" : "/home/hatch/workspace/clipforge/native/whisper.cpp/src"
+	}
+}

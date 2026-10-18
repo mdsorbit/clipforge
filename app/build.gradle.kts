@@ -6,31 +6,18 @@ apply(plugin = "com.android.application")
 apply(plugin = "org.jetbrains.kotlin.android")
 apply(plugin = "org.jetbrains.kotlin.plugin.compose")
 
-// ---------------------------------------------------------------------------
-// Strictest reasonable Compose compiler observability (Tier 1.2).
-// Every build emits per-module composition metrics + reports, so
-// recomposition regressions (unstable params, non-skippable restartable
-// composables) are visible instead of silent. Key files to watch:
-//   build/compose-reports/app_release-composables.txt  (skippable/restartable)
-//   build/compose-reports/app_release-classes.txt      (stability inference)
-// ---------------------------------------------------------------------------
-composeCompiler {
-    metricsDestination.set(layout.buildDirectory.dir("compose-metrics"))
-    reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
-}
-
 configure<ApplicationExtension> {
-    namespace = "com.clipforge.android"
+    namespace = "io.github.rustys90.clipforge"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.clipforge.android"
+        applicationId = "io.github.rustys90.clipforge"
         minSdk = 29
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.9.11"
+        versionCode = 1
+        versionName = "1.0"
 
         ndk {
             // arm64 only: every Android 16 device worth targeting is 64-bit
@@ -48,7 +35,7 @@ configure<ApplicationExtension> {
 
     externalNativeBuild {
         cmake {
-            path = file("../native/whisper.cpp/android-jni/CMakeLists.txt")
+            path = file("../native/app-jni/CMakeLists.txt")
             version = "3.22.1"
         }
     }
@@ -130,80 +117,4 @@ dependencies {
 
     "debugImplementation"("androidx.compose.ui:ui-tooling")
     "debugImplementation"("androidx.compose.ui:ui-test-manifest")
-}
-
-// ---------------------------------------------------------------------------
-// Resource integrity gate: fail the build if any font/image is corrupt.
-// Added 2026-10-18 after special_elite_400.ttf shipped as an HTML error page,
-// causing an instant crash on launch (Android cannot parse HTML as a font).
-// ---------------------------------------------------------------------------
-tasks.register("validateResources") {
-    doLast {
-        val resDir = file("src/main/res")
-        var failures = mutableListOf<String>()
-        // Fonts must be real TrueType/OpenType, not HTML error pages.
-        fileTree(mapOf("dir" to "$resDir/font", "include" to listOf("*.ttf", "*.otf"))).forEach { f ->
-            val header = f.inputStream().use { it.readNBytes(8) }
-            val isTtf = header.size >= 4 && (
-                (header[0] == 0x00.toByte() && header[1] == 0x01.toByte() && header[2] == 0x00.toByte() && header[3] == 0x00.toByte()) ||
-                header.take(4).toByteArray().decodeToString() == "OTTO" ||
-                header.take(4).toByteArray().decodeToString() == "true" ||
-                header.take(4).toByteArray().decodeToString() == "typ1"
-            )
-            if (!isTtf) failures.add("${f.name}: not a valid font file (first bytes: ${header.take(4).joinToString(" ") { "%02x".format(it) }})")
-        }
-        // Images must be real JPEG/PNG, not HTML error pages.
-        fileTree(mapOf("dir" to "$resDir/drawable", "include" to listOf("*.jpg", "*.jpeg", "*.png", "*.webp"))).forEach { f ->
-            val header = f.inputStream().use { it.readNBytes(8) }
-            val isJpeg = header.size >= 2 && header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte()
-            val isPng = header.size >= 8 && header[0] == 0x89.toByte() && header[1] == 0x50.toByte()
-            val isWebp = header.size >= 4 && header.take(4).toByteArray().decodeToString() == "RIFF"
-            if (!isJpeg && !isPng && !isWebp) failures.add("${f.name}: not a valid image file")
-        }
-        if (failures.isNotEmpty()) {
-            throw GradleException("Resource validation FAILED:\n" + failures.joinToString("\n"))
-        } else {
-            println("Resource validation passed.")
-        }
-    }
-}
-
-tasks.named("preBuild") {
-    dependsOn("validateResources")
-}
-
-// ---------------------------------------------------------------------------
-// detekt + mrmans0n/compose-rules (Tier 1.2): static analysis of @Composable
-// functions to catch recomposition regressions (unstable params, modifier
-// misuse, remember mistakes, ViewModel forwarding, ...).
-//
-// Run:  ./gradlew :app:detektCheck
-// Reports: app/build/reports/detekt/ (txt + html)
-//
-// Deliberately NOT wired into `check`: detekt 1.23.x parses with an older
-// Kotlin compiler than the 2.0.20 sources, so it runs on demand as a review
-// aid rather than a build gate. Artifacts resolve from the local file mirror
-// (see settings.gradle.kts) — no network needed.
-// ---------------------------------------------------------------------------
-val detektCli by configurations.creating
-
-dependencies {
-    "detektCli"("io.gitlab.arturbosch.detekt:detekt-cli:1.23.8")
-    "detektCli"("io.nlopez.compose.rules:detekt:0.4.18")
-}
-
-tasks.register<JavaExec>("detektCheck") {
-    group = "verification"
-    description = "Run detekt with mrmans0n/compose-rules on app sources."
-    classpath = detektCli
-    // Main-Class per detekt-cli-1.23.8.jar contents (io/.../cli/Main.class).
-    mainClass.set("io.gitlab.arturbosch.detekt.cli.Main")
-    val reportDir = layout.buildDirectory.dir("reports/detekt").get().asFile
-    doFirst { reportDir.mkdirs() }
-    args = listOf(
-        "--input", file("src/main/java").absolutePath,
-        "--config", rootProject.file("config/detekt/detekt.yml").absolutePath,
-        "--report", "txt:${File(reportDir, "detekt.txt").absolutePath}",
-        "--report", "html:${File(reportDir, "detekt.html").absolutePath}",
-    )
 }

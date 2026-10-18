@@ -1,0 +1,15 @@
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/include/ggml.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/include/ggml-alloc.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/include/ggml-backend.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/include/ggml-cpp.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/include/ggml-opt.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-threading.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-quants.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/ggml-cpu-aarch64.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/ggml-cpu-hbm.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/ggml-cpu-quants.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/ggml-cpu-traits.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/amx/amx.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/amx/mmq.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/ggml-cpu-impl.h
+/home/hatch/workspace/clipforge/native/whisper.cpp/include/whisper.h

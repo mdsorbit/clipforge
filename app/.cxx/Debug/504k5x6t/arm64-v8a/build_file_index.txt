@@ -1,0 +1,6 @@
+/home/hatch/workspace/clipforge/native/app-jni/CMakeLists.txt
+/home/hatch/workspace/clipforge/native/whisper.cpp/CMakeLists.txt
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/CMakeLists.txt
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/CMakeLists.txt
+/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/CMakeLists.txt
+/home/hatch/workspace/clipforge/native/whisper.cpp/src/CMakeLists.txt

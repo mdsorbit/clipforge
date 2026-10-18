@@ -1,0 +1,428 @@
+package io.github.rustys90.clipforge.ui.editor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import io.github.rustys90.clipforge.voice.VoiceLibrary
+import io.github.rustys90.clipforge.ui.theme.EyebrowStyle
+import io.github.rustys90.clipforge.ui.theme.ForgeAccents
+import java.io.File
+
+/**
+ * Editor screen: 9:16 preview with draggable captions, waveform, clip chips,
+ * caption style picker, and export. The ViewModel owns all state; the video
+ * pipeline (transcriber / clip picker / exporter) attaches via
+ * [EditorViewModel.attachPipeline].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorScreen(
+    viewModel: EditorViewModel = viewModel(),
+    onBack: () -> Unit = {},
+    onExportComplete: (outputPath: String) -> Unit = {}
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    // one-shot export delivery
+    LaunchedEffect(uiState.exportedPath) {
+        uiState.exportedPath?.let { path ->
+            viewModel.consumeExportedPath()
+            onExportComplete(path)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(uiState.videoLabel.ifBlank { "Editor" }) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // ---- 9:16 preview -------------------------------------------------
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(9f / 16f),
+                contentAlignment = Alignment.Center
+            ) {
+                // Video player (Media3 ExoPlayer)
+                if (uiState.videoPath.isNotBlank()) {
+                    VideoPlayer(
+                        videoPath = uiState.videoPath,
+                        playheadMs = uiState.playheadMs,
+                        onPlayheadUpdate = viewModel::updatePlayhead,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                "Loading video…",
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Draggable caption overlay (only meaningful once we have words)
+                if (uiState.words.isNotEmpty()) {
+                    DraggableCaption(
+                        words = uiState.words,
+                        playheadMs = uiState.playheadMs,
+                        style = uiState.captionStyle,
+                        position = uiState.captionPosition,
+                        onPositionChange = viewModel::setCaptionPosition,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Pipeline state overlays
+                when (uiState.state) {
+                    EditorState.LOADING, EditorState.TRANSCRIBING -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxSize(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(32.dp)
+                            ) {
+                                if (uiState.state == EditorState.TRANSCRIBING) {
+                                    // Runway loader on real progress: audio
+                                    // extract -> model -> speech detect ->
+                                    // whisper inference, with a measured ETA.
+                                    io.github.rustys90.clipforge.ui.RunwayLoader(
+                                        progress = uiState.transcribeProgress,
+                                        stage = uiState.transcribeStage.ifBlank { "Transcribing speech…" },
+                                        eta = uiState.transcribeEta,
+                                    )
+                                } else {
+                                    CircularProgressIndicator()
+                                    Spacer(Modifier.height(12.dp))
+                                    Text("Preparing video…")
+                                }
+                            }
+                        }
+                    }
+                    EditorState.EXPORTING -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxSize(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(32.dp)
+                            ) {
+                                Text("Exporting short…")
+                                Spacer(Modifier.height(12.dp))
+                                LinearProgressIndicator(
+                                    progress = { uiState.exportProgress ?: 0f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+
+            // ---- waveform ------------------------------------------------------
+            WaveformView(
+                peaks = uiState.waveformPeaks,
+                playheadMs = uiState.playheadMs,
+                durationMs = uiState.durationMs,
+                selectedStartMs = uiState.selectedClip?.startMs,
+                selectedEndMs = uiState.selectedClip?.endMs
+            )
+
+            // ---- clip chips ----------------------------------------------------
+            if (uiState.clips.isNotEmpty()) {
+                Text(
+                    "CLIPS",
+                    style = EyebrowStyle,
+                    color = ForgeAccents.lightBlue
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(uiState.clips, key = { it.id }) { clip ->
+                        FilterChip(
+                            selected = clip.id == uiState.selectedClipId,
+                            onClick = { viewModel.selectClip(clip.id) },
+                            label = {
+                                Text(
+                                    clip.label.uppercase(),
+                                    style = EyebrowStyle.copy(fontSize = 14.sp)
+                                )
+                            }
+                        )
+                    }
+                }
+                // ---- score breakdown -----------------------------------------
+                // Why the selected clip scored the way it did (auditable).
+                uiState.selectedClip?.breakdown?.takeIf { it.isNotEmpty() }?.let { items ->
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items.forEach { item ->
+                            SuggestionChip(
+                                onClick = {},
+                                label = {
+                                    Text(
+                                        (if (item.passed) "✓ " else "✗ ") + item.label,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = if (item.passed)
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    else
+                                        MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = if (item.passed)
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    else
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                border = null,
+                                modifier = Modifier.height(28.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---- caption style -------------------------------------------------
+            Text(
+                "CAPTION STYLE",
+                style = EyebrowStyle,
+                color = ForgeAccents.lightBlue
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                CaptionStyle.values().forEachIndexed { index, style ->
+                    SegmentedButton(
+                        selected = uiState.captionStyle == style,
+                        onClick = { viewModel.setCaptionStyle(style) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = CaptionStyle.values().size
+                        )
+                    ) {
+                        Text(style.label)
+                    }
+                }
+            }
+
+            // ---- error ---------------------------------------------------------
+            uiState.errorMessage?.let { msg ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        msg,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
+                }
+            }
+
+            // ---- export ---------------------------------------------------------
+            VoiceoverSection(viewModel)
+
+            Button(
+                onClick = {
+                    val clip = uiState.selectedClip ?: return@Button
+                    val out = File(context.cacheDir, "clip_${clip.id}.mp4").absolutePath
+                    viewModel.exportSelected(out)
+                },
+                enabled = uiState.canExport,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Export vertical short")
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/**
+ * AI voiceover picker: choose a generated voice from the Voice Library to
+ * mix under the exported clip, with a volume slider. "None" = clean export.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceoverSection(viewModel: EditorViewModel) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val entries = remember { VoiceLibrary.read(context).filter { it.kind != "sfx" } }
+    var expanded by remember { mutableStateOf(false) }
+    var volume by remember { mutableFloatStateOf(uiState.voiceoverVolume) }
+
+    val selected = entries.firstOrNull { it.id == uiState.voiceoverEntryId }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "AI VOICEOVER",
+            style = EyebrowStyle,
+            color = ForgeAccents.lightGreen,
+        )
+        if (entries.isEmpty()) {
+            Text(
+                "No voice audio yet — generate one in the 🎙️ Voice AI Studio, then pick it here to narrate your clip.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                OutlinedTextField(
+                    value = selected?.let { "${it.title} (${it.voiceName})" } ?: "None — clean export",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Voiceover") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(),
+                )
+                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("None — clean export") },
+                        onClick = {
+                            viewModel.setVoiceover(null, null, volume)
+                            expanded = false
+                        },
+                    )
+                    entries.forEach { e ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(e.title)
+                                    Text(
+                                        "${e.kind.uppercase()} · ${e.voiceName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            onClick = {
+                                viewModel.setVoiceover(
+                                    e.id,
+                                    VoiceLibrary.fileFor(context, e.id),
+                                    volume,
+                                )
+                                expanded = false
+                            },
+                        )
+                    }
+                }
+            }
+            if (selected != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Volume", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(64.dp))
+                    Slider(
+                        value = volume,
+                        onValueChange = {
+                            volume = it
+                            viewModel.setVoiceover(
+                                selected.id,
+                                VoiceLibrary.fileFor(context, selected.id),
+                                it,
+                            )
+                        },
+                        valueRange = 0f..1.5f,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("%.1f".format(volume), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}

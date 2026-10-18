@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+'use strict';
+
+// BotGuard runner state. Populated by __mcRunBotGuard's snapshot callback:
+// __mcWebPo[0] becomes the minter factory once the VM has produced it.
+var __mcWebPo = [];
+var __mcMinter = null;
+
+// JS-side watchdog for the BotGuard snapshot: if the VM never calls back
+// within 20s, report a timeout so the Kotlin side is never left hanging.
+var __mcWatchdog = null;
+
+function __mcClearWatchdog() {
+  if (__mcWatchdog !== null) { clearTimeout(__mcWatchdog); __mcWatchdog = null; }
+}
+
+/**
+ * Runs the descrambled BotGuard interpreter + program inside this page and
+ * captures the minter factory via the VM's snapshot handshake.
+ *
+ * interpreterB64 / programB64: standard base64 of the UTF-8 sources.
+ * globalName: window property the interpreter exposes its VM under.
+ * Result is delivered to ClipForgePoToken.__mcOnSnapshotResult(response, status).
+ */
+function __mcRunBotGuard(interpreterB64, programB64, globalName) {
+  try {
+    __mcClearWatchdog();
+    __mcWatchdog = setTimeout(function() {
+      __mcClearWatchdog();
+      ClipForgePoToken.__mcOnSnapshotResult('', 'watchdog-timeout');
+    }, 20000);
+
+    var interpreterJs = atob(interpreterB64);
+    var program = atob(programB64);
+    new Function(interpreterJs)();                    // exposes window[globalName]
+    var vm = window[globalName];
+    if (!vm || typeof vm.a !== 'function') {
+      __mcClearWatchdog();
+      ClipForgePoToken.__mcOnSnapshotResult('', 'no-vm');
+      return;
+    }
+    var loggers = [function(){},function(){},function(){},function(){},function(){}];
+    var setup = function(asyncSnapFn /*, shutdown, passEvent, checkCamera */) {
+      try {
+        var out = [];
+        asyncSnapFn(function(botguardResponse) {
+          __mcClearWatchdog();
+          __mcWebPo = out;
+          ClipForgePoToken.__mcOnSnapshotResult(String(botguardResponse || ''), out.length > 0 ? 'ok' : 'no-minter');
+        }, [undefined, undefined, out, undefined]);
+      } catch (e) {
+        __mcClearWatchdog();
+        ClipForgePoToken.__mcOnSnapshotResult('', 'snapshot-throw:' + String(e && e.message || e));
+      }
+    };
+    vm.a(program, setup, true, undefined, function(){}, [[], []], undefined, false, loggers);
+  } catch (e) {
+    __mcClearWatchdog();
+    ClipForgePoToken.__mcOnSnapshotResult('', 'vm-throw:' + String(e && e.message || e));
+  }
+}
+
+/**
+ * Turns the GenerateIT integrity token into a live minter function.
+ * integrityB64: standard base64 of the integrity-token bytes.
+ * Result is delivered to ClipForgePoToken.__mcOnMinterReady(status).
+ */
+function __mcMakeMinter(integrityB64) {
+  try {
+    var getMinter = __mcWebPo[0];
+    if (typeof getMinter !== 'function') { ClipForgePoToken.__mcOnMinterReady('no-factory'); return; }
+    var u8 = Uint8Array.from(atob(integrityB64), function(c){return c.charCodeAt(0);});
+    Promise.resolve(getMinter(u8)).then(function(cb) {
+      if (typeof cb !== 'function') { ClipForgePoToken.__mcOnMinterReady('not-a-function'); return; }
+      __mcMinter = cb; ClipForgePoToken.__mcOnMinterReady('ok');
+    }, function(e){ ClipForgePoToken.__mcOnMinterReady('factory-throw:' + String(e && e.message || e)); });
+  } catch (e) { ClipForgePoToken.__mcOnMinterReady('throw:' + String(e && e.message || e)); }
+}
+
+/**
+ * Mints one PO token for the given identifier bytes.
+ * reqId: opaque caller correlation id, echoed back untouched.
+ * idB64: standard base64 of the identifier bytes (visitorData for gvs,
+ *        videoId for player).
+ * Result is delivered to ClipForgePoToken.__mcOnMintResult(reqId, tokenB64Url, error).
+ */
+function __mcMint(reqId, idB64) {
+  try {
+    if (typeof __mcMinter !== 'function') { ClipForgePoToken.__mcOnMintResult(reqId, '', 'no-minter'); return; }
+    var idU8 = Uint8Array.from(atob(idB64), function(c){return c.charCodeAt(0);});
+    Promise.resolve(__mcMinter(idU8)).then(function(r) {
+      if (!(r instanceof Uint8Array)) { ClipForgePoToken.__mcOnMintResult(reqId, '', 'not-u8'); return; }
+      var bin = ''; for (var i = 0; i < r.length; i++) bin += String.fromCharCode(r[i]);
+      ClipForgePoToken.__mcOnMintResult(reqId, btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''), '');
+    }, function(e){ ClipForgePoToken.__mcOnMintResult(reqId, '', 'mint-throw:' + String(e && e.message || e)); });
+  } catch (e) { ClipForgePoToken.__mcOnMintResult(reqId, '', 'throw:' + String(e && e.message || e)); }
+}
+</script>
+</body>
+</html>

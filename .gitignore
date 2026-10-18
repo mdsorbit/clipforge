@@ -1,0 +1,37 @@
+# Gradle
+.gradle/
+build/
+app/build/
+local.properties
+
+# Signing
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local toolchains (huge, environment-specific)
+toolchain/
+local-repo/
+
+# Research notes (not part of the source release)
+research/
+research-scouts/
+*-RESEARCH.md
+*_RESEARCH.md
+*BLUEPRINT.md
+*SWEEP*.md
+HANDOFF_NEXT_AI.md
+V1.9_BUILD_PLAN.md
+
+# Downloaded models / caches
+*.bin
+
+# whisper.cpp upstream source (fetched via scripts/fetch-whisper.sh)
+native/whisper.cpp/

@@ -1,0 +1,71 @@
+{
+  "buildFiles": [
+    "/home/hatch/workspace/clipforge/native/app-jni/CMakeLists.txt",
+    "/home/hatch/workspace/clipforge/native/whisper.cpp/CMakeLists.txt",
+    "/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/CMakeLists.txt",
+    "/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/CMakeLists.txt",
+    "/home/hatch/workspace/clipforge/native/whisper.cpp/ggml/src/ggml-cpu/CMakeLists.txt",
+    "/home/hatch/workspace/clipforge/native/whisper.cpp/src/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/home/hatch/workspace/maniclips-android/toolchain/sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/hatch/workspace/clipforge/app/.cxx/Debug/504k5x6t/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/home/hatch/workspace/maniclips-android/toolchain/sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/hatch/workspace/clipforge/app/.cxx/Debug/504k5x6t/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "clipforge_whisper::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "clipforge_whisper",
+      "output": "/home/hatch/workspace/clipforge/app/build/intermediates/cxx/Debug/504k5x6t/obj/arm64-v8a/libclipforge_whisper.so",
+      "runtimeFiles": [
+        "/home/hatch/workspace/maniclips-android/toolchain/ndk/android-ndk-r28c/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/19/lib/linux/aarch64/libomp.so"
+      ]
+    },
+    "ggml::@5269f1b97cda40933ce6": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "ggml",
+      "output": "/home/hatch/workspace/clipforge/app/.cxx/Debug/504k5x6t/arm64-v8a/whisper_build/ggml/src/libggml.a"
+    },
+    "ggml-base::@5269f1b97cda40933ce6": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "ggml-base",
+      "output": "/home/hatch/workspace/clipforge/app/.cxx/Debug/504k5x6t/arm64-v8a/whisper_build/ggml/src/libggml-base.a"
+    },
+    "ggml-cpu::@5269f1b97cda40933ce6": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "ggml-cpu",
+      "output": "/home/hatch/workspace/clipforge/app/.cxx/Debug/504k5x6t/arm64-v8a/whisper_build/ggml/src/libggml-cpu.a"
+    },
+    "whisper::@3f51764ce60803f140ba": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "whisper",
+      "output": "/home/hatch/workspace/clipforge/app/.cxx/Debug/504k5x6t/arm64-v8a/whisper_build/src/libwhisper.a"
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/home/hatch/workspace/maniclips-android/toolchain/ndk/android-ndk-r28c/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/home/hatch/workspace/maniclips-android/toolchain/ndk/android-ndk-r28c/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [
+    "c"
+  ],
+  "cppFileExtensions": [
+    "cpp"
+  ]
+}

@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clapperboard motif for Clipforge -->
+    <path
+        android:fillColor="#E63946"
+        android:pathData="M30,38 L78,38 L78,74 L30,74 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,38 L78,38 L76,30 L28,30 Z" />
+    <path
+        android:strokeColor="#0A0A0F"
+        android:strokeWidth="3"
+        android:pathData="M36,30 L44,38 M52,30 L60,38 M68,30 L76,38" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,50 L62,56 L48,62 Z" />
+</vector>

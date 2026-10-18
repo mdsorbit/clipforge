@@ -1,1 +1,0 @@
-/home/hatch/workspace/clipforge/app/build/intermediates/cxx/Debug/504k5x6t/obj/arm64-v8a

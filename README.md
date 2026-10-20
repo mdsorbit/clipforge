@@ -19,6 +19,15 @@ _No subscriptions. No accounts. No tracking. Your audio never leaves your phone.
 
 ---
 
+
+## Download
+
+Get the APK from the Redstone Labs releases page — every app in one place:
+
+**[⬇ Download from redstone-labs.vercel.app/releases](https://redstone-labs.vercel.app/releases)**
+
+(GitHub releases here carry the source and changelog; the ready-to-install APKs live on the releases page.)
+
 ## ⚡ What it does
 
 | | |

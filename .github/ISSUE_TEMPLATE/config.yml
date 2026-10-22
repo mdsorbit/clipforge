@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📥 Download the latest version
+    url: https://redstone-labs.vercel.app/releases
+    about: Many bugs are already fixed in the newest release — check there first

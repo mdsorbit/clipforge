@@ -1,0 +1,65 @@
+name: 🐛 Bug Report
+description: Something in the app is broken or behaving wrong — tell us exactly what happened
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this — every report gets read and triaged.
+        The more precise you are below, the faster we can reproduce and fix it.
+  - type: dropdown
+    id: app-version
+    attributes:
+      label: App version
+      description: Shown in the app (About / Settings) or on the release you downloaded.
+      options:
+        - "1.0 (latest release)"
+        - "Older release"
+        - "Not sure"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      placeholder: "e.g. OPPO A5x 5G, Android 16"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the bug in your own words.
+      placeholder: "The app crashed when I tapped Export…"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps, in order, starting from opening the app.
+      placeholder: |
+        1. Open the app
+        2. Tap …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, screen recordings, or error text (optional)
+      description: Drag and drop files here, or paste any error message word for word.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked this isn't already reported in the issue list
+        - label: I can reproduce it more than once (not a one-time glitch)

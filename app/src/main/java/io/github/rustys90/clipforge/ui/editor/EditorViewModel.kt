@@ -176,15 +176,25 @@ class EditorViewModel : ViewModel() {
                 val picked = if (pickedByEngine.isNotEmpty()) {
                     pickedByEngine
                 } else if (durationMs > 0L) {
-                    val fallbackEnd = (targetSeconds * 1000L).coerceAtMost(durationMs)
-                    listOf(
-                        Clip(
-                            id = java.util.UUID.randomUUID().toString(),
-                            startMs = 0L,
-                            endMs = fallbackEnd,
-                            label = "Fallback clip"
-                        )
-                    )
+                    // No transcript / no ranked moments: still produce up to three
+                    // non-overlapping clips so offline processing never silently
+                    // lands on a player-only screen.
+                    val clipLengthMs = (targetSeconds * 1000L).coerceAtMost(durationMs)
+                    val fallbackClips = mutableListOf<Clip>()
+                    var startMs = 0L
+                    while (fallbackClips.size < 3 && startMs < durationMs) {
+                        val endMs = (startMs + clipLengthMs).coerceAtMost(durationMs)
+                        if (endMs - startMs >= 5_000L) {
+                            fallbackClips += Clip(
+                                id = java.util.UUID.randomUUID().toString(),
+                                startMs = startMs,
+                                endMs = endMs,
+                                label = "Auto clip " + (fallbackClips.size + 1)
+                            )
+                        }
+                        startMs += clipLengthMs
+                    }
+                    fallbackClips
                 } else {
                     emptyList()
                 }

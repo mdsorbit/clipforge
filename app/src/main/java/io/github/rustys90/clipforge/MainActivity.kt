@@ -347,7 +347,7 @@ fun HomeScreen(
             if (isLoading || ytDownloading) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp))
             } else {
-                Text("Generate Clips Automatically")
+                Text("Generate 3 Clips Automatically")
             }
         }
         // Runway loader: the airplane taxis on real download progress and

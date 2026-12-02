@@ -146,9 +146,12 @@ object DownloadChain {
         return@withContext coroutineScope {
         // MKV intermediate: max-quality downloads are VP9/AV1 + Opus,
         // which are unsafe in MP4. The pipeline probes with FFmpeg.
+        val videoId = YoutubeIngest.extractVideoId(url)
+            ?: throw IllegalArgumentException(
+                "Unsupported link. Paste a YouTube video, Shorts, youtu.be, or embed URL."
+            )
         val dest = File(context.cacheDir, "youtube_${System.currentTimeMillis()}.mkv")
         val failures = mutableListOf<String>()
-        val videoId = YoutubeIngest.extractVideoId(url)
 
         val remoteConfig = RemoteConfigLoader.load(context)
         val orderedLanes = orderLanes(remoteConfig.engineOrder)

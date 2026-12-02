@@ -1,6 +1,8 @@
 package io.github.rustys90.clipforge
 
 import android.net.Uri
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -129,32 +131,23 @@ private fun AppNavigation() {
                 viewModel = viewModel,
                 onBack = { screen = Screen.Home },
                 onExportComplete = { outputPath ->
-                    // Show a snackbar/toast with the export location
-                    // The file is in app cache; copy to Downloads for easy access
-                    scope.launch(Dispatchers.IO) {
+                    scope.launch {
                         try {
-                            val src = File(outputPath)
-                            val downloads = android.os.Environment.getExternalStoragePublicDirectory(
-                                android.os.Environment.DIRECTORY_DOWNLOADS
-                            )
-                            val dest = File(downloads, "ClipForge_${System.currentTimeMillis()}.mp4")
-                            src.copyTo(dest, overwrite = true)
-                            withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "Saved to Downloads: ${dest.name}",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
+                            val savedUri = withContext(Dispatchers.IO) {
+                                saveVideoToGallery(context, File(outputPath))
                             }
+                            android.widget.Toast.makeText(
+                                context,
+                                "Saved to Gallery: Movies/MDS Moment AI",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
                         } catch (e: Exception) {
-                            Log.e("MainActivity", "Failed to copy export", e)
-                            withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "Exported to: $outputPath",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
+                            Log.e("MainActivity", "Failed to save export to Gallery", e)
+                            android.widget.Toast.makeText(
+                                context,
+                                "Gallery save failed: ${e.message}",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
@@ -819,4 +812,34 @@ private fun SpeechModel.toEngineModel(): ModelManager.SpeechModel = when (this) 
     SpeechModel.TINY -> ModelManager.SpeechModel.TINY_EN
     SpeechModel.BASE -> ModelManager.SpeechModel.BASE
     SpeechModel.SMALL -> ModelManager.SpeechModel.SMALL_Q5_1
+}
+
+
+/** Save an exported MP4 through MediaStore (works with Android scoped storage). */
+private fun saveVideoToGallery(context: android.content.Context, source: File): Uri {
+    require(source.isFile && source.length() > 0L) { "Export file is missing or empty." }
+    val values = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, "MDS_Moment_AI_${System.currentTimeMillis()}.mp4")
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/MDS Moment AI")
+        put(MediaStore.Video.Media.IS_PENDING, 1)
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+        ?: throw java.io.IOException("Could not create Gallery entry.")
+    try {
+        resolver.openOutputStream(uri, "w")?.use { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+        } ?: throw java.io.IOException("Could not open Gallery output stream.")
+        val published = ContentValues().apply {
+            put(MediaStore.Video.Media.IS_PENDING, 0)
+        }
+        check(resolver.update(uri, published, null, null) > 0) {
+            "Could not publish video in Gallery."
+        }
+        return uri
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
 }

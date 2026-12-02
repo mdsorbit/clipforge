@@ -2,6 +2,8 @@ package io.github.rustys90.clipforge.ingest
 
 import android.content.Context
 import android.util.Log
+import com.arthenica.ffmpegkit.FFprobeKit
+import com.arthenica.ffmpegkit.ReturnCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -154,10 +156,20 @@ object DownloadChain {
         fun prepareFreshAttempt() {
             if (dest.exists() && !dest.delete()) throw IllegalStateException("Could not clear previous partial download.")
         }
-        fun requireValidOutput(engine: String) {
+        suspend fun requireValidOutput(engine: String) {
             if (!DownloadedMediaValidator.isValid(dest)) {
                 dest.delete()
                 throw IllegalStateException(engine + " returned an incomplete or invalid media file.")
+            }
+            // A container signature alone can also belong to a truncated/stale
+            // file. Probe the complete stream before exposing it to the editor.
+            val probe = FFprobeKit.getMediaInformation(dest.absolutePath)
+            val info = probe.mediaInformation
+            val duration = info?.duration?.toDoubleOrNull() ?: 0.0
+            val hasVideo = info?.streams?.any { it.type == "video" } == true
+            if (!ReturnCode.isSuccess(probe.returnCode) || duration <= 0.0 || !hasVideo) {
+                dest.delete()
+                throw IllegalStateException(engine + " returned media that FFprobe could not validate.")
             }
         }
         val failures = mutableListOf<String>()
@@ -203,10 +215,10 @@ object DownloadChain {
         if (!EngineHealth.shouldSkip(context, "watchpage")) {
             try {
                 prepareFreshAttempt()
-                if (videoId != null &&
-                    WatchPageEngine.tryDownload(context, videoId, dest, onProgress) &&
-                    DownloadedMediaValidator.isValid(dest)
-                ) {
+                val downloaded = videoId != null &&
+                    WatchPageEngine.tryDownload(context, videoId, dest, onProgress)
+                if (downloaded) {
+                    requireValidOutput("watchpage")
                     EngineHealth.recordSuccess(context, "watchpage")
                     Log.i(TAG, "Downloaded via watch-page scrape")
                     tokenSetupJob.cancel()
@@ -305,7 +317,8 @@ object DownloadChain {
             try {
                 prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
-                if (SabrEngine.tryDownload(context, vid, dest, onProgress) && DownloadedMediaValidator.isValid(dest)) {
+                if (SabrEngine.tryDownload(context, vid, dest, onProgress)) {
+                    requireValidOutput("SABR")
                     EngineHealth.recordSuccess(context, SabrEngine.LABEL)
                     Log.i(TAG, "Downloaded via SABR/ustreamer")
                     tokenSetupJob.cancel()

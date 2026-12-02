@@ -224,10 +224,10 @@ fun HomeScreen(
                     }
             }
             Spacer(Modifier.width(10.dp))
-            Text("ClipForge", style = MaterialTheme.typography.displayMedium)
+            Text("MDS Moment AI", style = MaterialTheme.typography.displayMedium)
         }
         Text(
-            "Turn YouTube links and local videos into captioned shorts — on your phone.",
+            "Long video se 3 smart Shorts banao — YouTube link ya phone gallery se.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -264,7 +264,7 @@ fun HomeScreen(
         OutlinedTextField(
             value = url,
             onValueChange = { url = it; urlError = null },
-            label = { Text("YouTube video URL") },
+            label = { Text("YouTube video link paste karo") },
             placeholder = { Text("https://www.youtube.com/watch?v=…") },
             isError = urlError != null,
             supportingText = urlError?.let { { Text(it) } },
@@ -272,6 +272,29 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             enabled = !isLoading
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                val pasted = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                if (pasted.isNotBlank()) {
+                    url = pasted.trim()
+                    urlError = null
+                } else {
+                    urlError = "Clipboard mein YouTube link nahi mila."
+                }
+            }) { Text("Paste Link") }
+        }
+
+        Text(
+            "Kaise kaam karega: link/video select → AI moments find → 3 clips export → Gallery mein save",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Button(
@@ -324,7 +347,7 @@ fun HomeScreen(
             if (isLoading || ytDownloading) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp))
             } else {
-                Text("Download & Clip")
+                Text("Generate Clips Automatically")
             }
         }
         // Runway loader: the airplane taxis on real download progress and
@@ -343,7 +366,7 @@ fun HomeScreen(
             onClick = { pickVideo.launch("video/*") },
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading
-        ) { Text("Pick a video file") }
+        ) { Text("Choose Video from Phone") }
 
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)

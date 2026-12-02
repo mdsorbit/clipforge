@@ -269,10 +269,37 @@ fun EditorScreen(
                 selectedEndMs = uiState.selectedClip?.endMs
             )
 
-            // ---- clip chips ----------------------------------------------------
+            // ---- AI moment results --------------------------------------------
             if (uiState.clips.isNotEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("AI MOMENTS FOUND", style = EyebrowStyle)
+                        Text(
+                            "${uiState.clips.size} clips ready · top moments selected automatically",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            "Exports are saved in Gallery → Movies → MDS Moment AI",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (autoExportQueue.isNotEmpty()) {
+                            Text(
+                                "Auto-save progress: ${minOf(autoExportIndex + if (uiState.exportedPath == null && uiState.state == EditorState.EXPORTING) 1 else 0, autoExportQueue.size)} / ${autoExportQueue.size}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
                 Text(
-                    "CLIPS",
+                    "CHOOSE A MOMENT TO PREVIEW",
                     style = EyebrowStyle,
                     color = ForgeAccents.lightBlue
                 )
@@ -282,14 +309,25 @@ fun EditorScreen(
                             selected = clip.id == uiState.selectedClipId,
                             onClick = { viewModel.selectClip(clip.id) },
                             label = {
-                                Text(
-                                    clip.label.uppercase(),
-                                    style = EyebrowStyle.copy(fontSize = 14.sp)
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        clip.label.uppercase(),
+                                        style = EyebrowStyle.copy(fontSize = 13.sp)
+                                    )
+                                    Text(
+                                        "${clip.startMs / 1000}s – ${clip.endMs / 1000}s",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                         )
                     }
                 }
+                Text(
+                    "Tap a moment above to preview it. The app automatically exports the top 3 clips to your Gallery.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 // ---- score breakdown -----------------------------------------
                 // Why the selected clip scored the way it did (auditable).
                 uiState.selectedClip?.breakdown?.takeIf { it.isNotEmpty() }?.let { items ->
@@ -415,7 +453,7 @@ fun EditorScreen(
                 enabled = uiState.canExport,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Export vertical short")
+                Text("Export selected clip again")
             }
             Spacer(Modifier.height(16.dp))
         }

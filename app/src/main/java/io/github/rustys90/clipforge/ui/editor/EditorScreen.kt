@@ -74,7 +74,7 @@ import java.io.File
 fun EditorScreen(
     viewModel: EditorViewModel = viewModel(),
     onBack: () -> Unit = {},
-    onExportComplete: suspend (outputPath: String) -> Unit = {}
+    onExportComplete: suspend (outputPath: String) -> Boolean = { true }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -119,7 +119,15 @@ fun EditorScreen(
         uiState.exportedPath?.let { path ->
             viewModel.consumeExportedPath()
             // Wait until MediaStore saving completes before exporting the next clip.
-            onExportComplete(path)
+            val saved = try {
+                onExportComplete(path)
+            } catch (e: Exception) {
+                false
+            }
+            if (!saved) {
+                autoExportQueue = emptyList()
+                return@LaunchedEffect
+            }
             val nextIndex = autoExportIndex + 1
             val nextId = autoExportQueue.getOrNull(nextIndex)
             if (nextId != null) {

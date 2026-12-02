@@ -85,6 +85,7 @@ fun EditorScreen(
     }
     var autoExportIndex by remember(uiState.videoPath) { mutableStateOf(0) }
     var autoExportStarted by remember(uiState.videoPath) { mutableStateOf(false) }
+    var autoExportPaused by remember(uiState.videoPath) { mutableStateOf(false) }
 
     LaunchedEffect(uiState.state, uiState.clips) {
         if (
@@ -110,7 +111,7 @@ fun EditorScreen(
     // recomposition loop: keep the error visible and let the user retry manually.
     LaunchedEffect(uiState.state, uiState.errorMessage) {
         if (uiState.state == EditorState.ERROR && autoExportQueue.isNotEmpty()) {
-            autoExportQueue = emptyList()
+            autoExportPaused = true
         }
     }
 
@@ -125,7 +126,7 @@ fun EditorScreen(
                 false
             }
             if (!saved) {
-                autoExportQueue = emptyList()
+                autoExportPaused = true
                 return@LaunchedEffect
             }
             val nextIndex = autoExportIndex + 1
@@ -362,7 +363,30 @@ fun EditorScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
+                    Column {
+                        TextButton(
+                            onClick = {
+                                autoExportPaused = false
+                                viewModel.clearError()
+                                val clip = uiState.selectedClip
+                                if (clip != null) {
+                                    val retryPath = File(context.cacheDir, "MDS_Moment_AI_retry_${clip.id}_${System.currentTimeMillis()}.mp4").absolutePath
+                                    viewModel.exportSelected(retryPath)
+                                }
+                            },
+                            enabled = uiState.selectedClip != null && uiState.state != EditorState.EXPORTING
+                        ) { Text("Retry export") }
+                        TextButton(
+                            onClick = {
+                                autoExportQueue = emptyList()
+                                autoExportIndex = 0
+                                autoExportStarted = true
+                                autoExportPaused = false
+                                viewModel.clearError()
+                            }
+                        ) { Text("Reset queue") }
+                        TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
+                    }
                 }
             }
 

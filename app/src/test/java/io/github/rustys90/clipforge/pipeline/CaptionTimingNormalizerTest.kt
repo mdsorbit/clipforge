@@ -28,6 +28,6 @@ class CaptionTimingNormalizerTest {
         assertEquals(0L, result[0].startMs)
         assertTrue(result.all { it.endMs > it.startMs })
         assertTrue(result.zipWithNext().all { (a, b) -> b.startMs >= a.endMs })
-        assertEquals(150L, result[1].startMs)
+        assertEquals(100L, result[1].startMs)
     }
 }

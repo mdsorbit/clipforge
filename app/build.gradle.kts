@@ -92,6 +92,9 @@ dependencies {
     // FFmpeg (maintained fork — arthenica/ffmpeg-kit is archived/dead)
     // 16KB page-size aligned, LGPL-3.0, MediaCodec HW encoders included
     "implementation"("dev.ffmpegkit-maintained:ffmpeg-kit-min:6.0.3")
+    // FFmpegKit calls this class during FFprobe/FFmpeg initialization. Keep it explicit
+    // because the maintained AAR does not package the Java helper into its classes.
+    "implementation"("com.arthenica:smart-exception-java:0.2.1")
     // aria2c: multi-connection external downloader for yt-dlp (same repo as youtubedl-android)
     "implementation"("io.github.junkfood02.youtubedl-android:aria2c:0.18.1")
     // WebRTC VAD: silence-skip before transcription (158KB, MIT, no model file)

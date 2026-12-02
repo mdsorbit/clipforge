@@ -86,6 +86,7 @@ fun EditorScreen(
     var autoExportIndex by remember(uiState.videoPath) { mutableStateOf(0) }
     var autoExportStarted by remember(uiState.videoPath) { mutableStateOf(false) }
     var autoExportPaused by remember(uiState.videoPath) { mutableStateOf(false) }
+    var gallerySaveFailed by remember(uiState.videoPath) { mutableStateOf(false) }
 
     LaunchedEffect(uiState.state, uiState.clips) {
         if (
@@ -127,8 +128,10 @@ fun EditorScreen(
             }
             if (!saved) {
                 autoExportPaused = true
+                gallerySaveFailed = true
                 return@LaunchedEffect
             }
+            gallerySaveFailed = false
             val nextIndex = autoExportIndex + 1
             val nextId = autoExportQueue.getOrNull(nextIndex)
             if (nextId != null) {
@@ -390,6 +393,27 @@ fun EditorScreen(
                 }
             }
 
+            if (gallerySaveFailed) {
+                Text("Gallery save failed. Retry this clip or reset the queue.", color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        gallerySaveFailed = false
+                        autoExportPaused = false
+                        val clip = uiState.selectedClip
+                        if (clip != null) {
+                            val retryPath = File(context.cacheDir, "MDS_Moment_AI_gallery_retry_${System.currentTimeMillis()}.mp4").absolutePath
+                            viewModel.exportSelected(retryPath)
+                        }
+                    }, enabled = uiState.selectedClip != null) { Text("Retry Gallery save") }
+                    TextButton(onClick = {
+                        gallerySaveFailed = false
+                        autoExportQueue = emptyList()
+                        autoExportIndex = 0
+                        autoExportStarted = true
+                        autoExportPaused = false
+                    }) { Text("Reset queue") }
+                }
+            }
             // ---- export ---------------------------------------------------------
             VoiceoverSection(viewModel)
 

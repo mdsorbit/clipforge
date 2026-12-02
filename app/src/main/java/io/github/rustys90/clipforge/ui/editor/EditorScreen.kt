@@ -74,16 +74,68 @@ import java.io.File
 fun EditorScreen(
     viewModel: EditorViewModel = viewModel(),
     onBack: () -> Unit = {},
-    onExportComplete: (outputPath: String) -> Unit = {}
+    onExportComplete: suspend (outputPath: String) -> Boolean = { true }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    // one-shot export delivery
+    // Automatically export the three highest-ranked clips, one at a time.
+    var autoExportQueue by remember(uiState.videoPath) {
+        mutableStateOf<List<String>>(emptyList())
+    }
+    var autoExportIndex by remember(uiState.videoPath) { mutableStateOf(0) }
+    var autoExportStarted by remember(uiState.videoPath) { mutableStateOf(false) }
+    var gallerySaveFailed by remember(uiState.videoPath) { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.state, uiState.clips) {
+        if (
+            uiState.state == EditorState.READY &&
+            uiState.clips.isNotEmpty() &&
+            !autoExportStarted
+        ) {
+            autoExportStarted = true
+            autoExportQueue = uiState.clips.take(3).map { it.id }
+            autoExportIndex = 0
+            autoExportQueue.firstOrNull()?.let { firstId ->
+                val out = File(
+                    context.cacheDir,
+                    "MDS_Moment_AI_1_${System.currentTimeMillis()}.mp4"
+                ).absolutePath
+                viewModel.selectClip(firstId)
+                viewModel.exportSelected(out)
+            }
+        }
+    }
+
+    // Export errors leave the queue index unchanged; only explicit Retry
+    // or Reset actions below can move the queue forward again.
+
+    // Save each completed export, then automatically start the next best clip.
     LaunchedEffect(uiState.exportedPath) {
         uiState.exportedPath?.let { path ->
             viewModel.consumeExportedPath()
-            onExportComplete(path)
+            // Wait until MediaStore saving completes before exporting the next clip.
+            val saved = try {
+                onExportComplete(path)
+            } catch (e: Exception) {
+                false
+            }
+            if (!saved) {
+                gallerySaveFailed = true
+                return@LaunchedEffect
+            }
+            gallerySaveFailed = false
+            val nextIndex = autoExportIndex + 1
+            val nextId = autoExportQueue.getOrNull(nextIndex)
+            if (nextId != null) {
+                autoExportIndex = nextIndex
+                viewModel.selectClip(nextId)
+                val out = File(
+                    context.cacheDir,
+                    "MDS_Moment_AI_${nextIndex + 1}_${System.currentTimeMillis()}.mp4"
+                ).absolutePath
+                viewModel.exportSelected(out)
+            }
         }
     }
 
@@ -217,10 +269,37 @@ fun EditorScreen(
                 selectedEndMs = uiState.selectedClip?.endMs
             )
 
-            // ---- clip chips ----------------------------------------------------
+            // ---- AI moment results --------------------------------------------
             if (uiState.clips.isNotEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("AI MOMENTS FOUND", style = EyebrowStyle)
+                        Text(
+                            "${uiState.clips.size} clips ready · top moments selected automatically",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            "Exports are saved in Gallery → Movies → MDS Moment AI",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (autoExportQueue.isNotEmpty()) {
+                            Text(
+                                "Auto-save progress: ${minOf(autoExportIndex + if (uiState.exportedPath == null && uiState.state == EditorState.EXPORTING) 1 else 0, autoExportQueue.size)} / ${autoExportQueue.size}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
                 Text(
-                    "CLIPS",
+                    "CHOOSE A MOMENT TO PREVIEW",
                     style = EyebrowStyle,
                     color = ForgeAccents.lightBlue
                 )
@@ -230,14 +309,25 @@ fun EditorScreen(
                             selected = clip.id == uiState.selectedClipId,
                             onClick = { viewModel.selectClip(clip.id) },
                             label = {
-                                Text(
-                                    clip.label.uppercase(),
-                                    style = EyebrowStyle.copy(fontSize = 14.sp)
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        clip.label.uppercase(),
+                                        style = EyebrowStyle.copy(fontSize = 13.sp)
+                                    )
+                                    Text(
+                                        "${clip.startMs / 1000}s – ${clip.endMs / 1000}s",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                         )
                     }
                 }
+                Text(
+                    "Tap a moment above to preview it. The app automatically exports the top 3 clips to your Gallery.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 // ---- score breakdown -----------------------------------------
                 // Why the selected clip scored the way it did (auditable).
                 uiState.selectedClip?.breakdown?.takeIf { it.isNotEmpty() }?.let { items ->
@@ -307,10 +397,50 @@ fun EditorScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
+                    Column {
+                        TextButton(
+                            onClick = {
+                                viewModel.clearError()
+                                val clip = uiState.selectedClip
+                                if (clip != null) {
+                                    val retryPath = File(context.cacheDir, "MDS_Moment_AI_retry_${clip.id}_${System.currentTimeMillis()}.mp4").absolutePath
+                                    viewModel.exportSelected(retryPath)
+                                }
+                            },
+                            enabled = uiState.selectedClip != null && uiState.state != EditorState.EXPORTING
+                        ) { Text("Retry export & save") }
+                        TextButton(
+                            onClick = {
+                                autoExportQueue = emptyList()
+                                autoExportIndex = 0
+                                autoExportStarted = true
+                                viewModel.clearError()
+                            }
+                        ) { Text("Reset queue") }
+                        TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
+                    }
                 }
             }
 
+            if (gallerySaveFailed) {
+                Text("Gallery save failed. Retry this clip or reset the queue.", color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        gallerySaveFailed = false
+                        val clip = uiState.selectedClip
+                        if (clip != null) {
+                            val retryPath = File(context.cacheDir, "MDS_Moment_AI_gallery_retry_${System.currentTimeMillis()}.mp4").absolutePath
+                            viewModel.exportSelected(retryPath)
+                        }
+                    }, enabled = uiState.selectedClip != null) { Text("Retry export & Gallery save") }
+                    TextButton(onClick = {
+                        gallerySaveFailed = false
+                        autoExportQueue = emptyList()
+                        autoExportIndex = 0
+                        autoExportStarted = true
+                    }) { Text("Reset queue") }
+                }
+            }
             // ---- export ---------------------------------------------------------
             VoiceoverSection(viewModel)
 
@@ -323,7 +453,7 @@ fun EditorScreen(
                 enabled = uiState.canExport,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Export vertical short")
+                Text("Export selected clip again")
             }
             Spacer(Modifier.height(16.dp))
         }

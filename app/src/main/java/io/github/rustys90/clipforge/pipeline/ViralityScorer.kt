@@ -35,6 +35,85 @@ data class RankedClip(
 object ViralityScorer {
 
     /**
+     * Ask Gemini to find complete, high-interest moments directly from the
+     * word-timed transcript. Returns null on API/JSON failure so offline
+     * candidate detection remains available.
+     */
+    suspend fun detectMomentsWithGemini(
+        words: List<CaptionWord>,
+        durationMs: Long,
+        targetSeconds: Int,
+        apiKey: String,
+    ): List<Clip>? = withContext(Dispatchers.IO) {
+        if (words.isEmpty() || durationMs <= 0 || apiKey.isBlank()) return@withContext null
+        var conn: HttpURLConnection? = null
+        try {
+            val transcript = words.joinToString("\\n") { w ->
+                "${w.startMs / 1000.0}-${w.endMs / 1000.0}s: ${w.text}"
+            }.take(24000)
+            val prompt = """
+                Find up to 3 excellent standalone short-video moments in this transcript.
+                Prefer surprising, emotional, useful, suspenseful or funny moments with a strong opening
+                and a complete thought. Hindi and Hinglish are equally important.
+                Each moment should be 10 to ${targetSeconds.coerceIn(10, 90)} seconds long,
+                fit inside the source duration (${durationMs / 1000} seconds), and start/end near
+                word boundaries. Do not invent content or timestamps.
+                Return ONLY JSON: {"moments":[{"start_sec":12.3,"end_sec":42.1,"reason":"short reason"}]}
+                Transcript (timestamps are seconds):
+                $transcript
+            """.trimIndent()
+            val body = JSONObject()
+                .put("contents", org.json.JSONArray().put(JSONObject().put(
+                    "parts", org.json.JSONArray().put(JSONObject().put("text", prompt))
+                )))
+                .put("generationConfig", JSONObject()
+                    .put("responseMimeType", "application/json")
+                    .put("maxOutputTokens", 512))
+                .toString()
+            conn = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("x-goog-api-key", apiKey)
+            conn.connectTimeout = 15000
+            conn.readTimeout = 45000
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode !in 200..299) {
+                Log.w(TAG, "Gemini moment detection HTTP ${conn.responseCode}")
+                return@withContext null
+            }
+            val response = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            val text = response.getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
+                .getString("text")
+            val moments = JSONObject(text).optJSONArray("moments") ?: return@withContext null
+            val found = mutableListOf<Clip>()
+            for (i in 0 until moments.length()) {
+                val item = moments.optJSONObject(i) ?: continue
+                val start = (item.optDouble("start_sec", -1.0) * 1000).toLong()
+                val end = (item.optDouble("end_sec", -1.0) * 1000).toLong()
+                val s = start.coerceIn(0L, durationMs)
+                val e = end.coerceIn(0L, durationMs)
+                if (s < e && e - s >= 10000L && e - s <= targetSeconds.coerceIn(10, 90) * 1000L + 5000L) {
+                    found.add(Clip(
+                        id = java.util.UUID.randomUUID().toString(),
+                        startMs = s,
+                        endMs = e,
+                        label = item.optString("reason").take(60).ifBlank { "Gemini moment" }
+                    ))
+                }
+            }
+            found.distinctBy { it.startMs / 3000L }.take(3).takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Gemini moment detection failed; using offline picker", e)
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
      * Rank clips best-first, each with an auditable score breakdown.
      * Never throws — worst case is heuristic-only ordering.
      */
@@ -69,61 +148,68 @@ object ViralityScorer {
         }.sortedByDescending { it.score }
     }
 
-    /** Heuristic virality score 0..1 — offline, no key needed. */
+    /** Offline multilingual signals shared by the score and its explanation. */
+    private val hookPhraseRegex = Regex(
+        """(?<![\p{L}\p{N}])(?:क्या|क्यों|कैसे|कब|कहाँ|कौन|किसने|किसका|किसलिए|सोचिए|मान\s+लो|अगर|लेकिन|सच|अचानक|रुको|ध्यान|देखो|सुनो|राज|खुलासा|यकीन|गलती|खतरा|आखिर|why|how|what|imagine|suppose|secret|truth|wait|stop|never|mistake|shocking|suddenly|however|but)(?![\p{L}\p{N}])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val directAddressRegex = Regex(
+        """(?<![\p{L}\p{N}])(?:you|your|आप|आपको|आपका|आपकी|तुम|तुम्हें|तुम्हारा|तुम्हारी|हम|हमारा|हमारी|मुझे|मेरे)(?![\p{L}\p{N}])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val numberRegex = Regex("""\d+""")
+
+    /** Heuristic virality score 0..1 — multilingual, offline, no key needed. */
     fun scoreHeuristic(words: List<CaptionWord>, clip: Clip): Double {
         val inClip = words.filter { it.startMs >= clip.startMs && it.endMs <= clip.endMs }
         if (inClip.isEmpty()) return 0.0
         val text = inClip.joinToString(" ") { it.text }
-        var score = 0.0
-
-        // Hook: dense opening 3 seconds
         val hookWords = inClip.count { it.startMs < clip.startMs + 3000 }
-        score += (hookWords / 8.0).coerceIn(0.0, 1.0) * 0.30
-
-        // Curiosity: questions and exclamations
-        val marks = text.count { it == '?' } + text.count { it == '!' }
-        score += (marks / 3.0).coerceIn(0.0, 1.0) * 0.20
-
-        // Direct address: "you"
-        val you = "\\byou\\b".toRegex(RegexOption.IGNORE_CASE).findAll(text).count()
-        score += (you / 4.0).coerceIn(0.0, 1.0) * 0.20
-
-        // Concrete numbers/stats read as authoritative
-        val nums = "\\d".toRegex().findAll(text).count()
-        score += (nums / 3.0).coerceIn(0.0, 1.0) * 0.15
-
-        // Emphatic ALL-CAPS words
+        val marks = text.count { it == '?' || it == '!' || it == '؟' }
+        val direct = directAddressRegex.findAll(text).count()
+        val numbers = numberRegex.findAll(text).count()
+        val hookPhrases = hookPhraseRegex.findAll(text).count()
         val caps = inClip.count { w ->
-            w.text.length > 2 && w.text.all { c -> !c.isLetter() || c.isUpperCase() }
+            w.text.length > 2 && w.text.any { it.isLetter() } &&
+                w.text.all { c -> !c.isLetter() || c.isUpperCase() }
         }
-        score += (caps / 3.0).coerceIn(0.0, 1.0) * 0.15
 
+        // A short-form hook should start quickly; Hindi/Hinglish trigger phrases
+        // count alongside English phrases instead of rewarding English only.
+        var score = 0.0
+        score += (hookWords / 8.0).coerceIn(0.0, 1.0) * 0.25
+        score += (marks / 3.0).coerceIn(0.0, 1.0) * 0.15
+        score += (direct / 4.0).coerceIn(0.0, 1.0) * 0.20
+        score += (numbers / 3.0).coerceIn(0.0, 1.0) * 0.10
+        score += (hookPhrases / 3.0).coerceIn(0.0, 1.0) * 0.20
+        score += (caps / 3.0).coerceIn(0.0, 1.0) * 0.10
         return score.coerceIn(0.0, 1.0)
     }
 
     /**
-     * Auditable version of the heuristic: which of the 5 signals fired.
-     * A signal passes when it contributed more than half its max weight.
+     * Auditable version of the offline heuristic. Hindi/Hinglish hook phrases
+     * contribute to Hook and Curiosity; direct address works in both scripts.
      */
     fun heuristicBreakdown(words: List<CaptionWord>, clip: Clip): List<ScoreItem> {
         val inClip = words.filter { it.startMs >= clip.startMs && it.endMs <= clip.endMs }
         if (inClip.isEmpty()) return emptyList()
         val text = inClip.joinToString(" ") { it.text }
-
         val hookWords = inClip.count { it.startMs < clip.startMs + 3000 }
-        val marks = text.count { it == '?' } + text.count { it == '!' }
-        val you = "\\byou\\b".toRegex(RegexOption.IGNORE_CASE).findAll(text).count()
-        val nums = "\\d".toRegex().findAll(text).count()
+        val marks = text.count { it == '?' || it == '!' || it == '؟' }
+        val direct = directAddressRegex.findAll(text).count()
+        val numbers = numberRegex.findAll(text).count()
+        val hookPhrases = hookPhraseRegex.findAll(text).count()
         val caps = inClip.count { w ->
-            w.text.length > 2 && w.text.all { c -> !c.isLetter() || c.isUpperCase() }
+            w.text.length > 2 && w.text.any { it.isLetter() } &&
+                w.text.all { c -> !c.isLetter() || c.isUpperCase() }
         }
 
         return listOf(
-            ScoreItem("Hook", hookWords >= 4),
-            ScoreItem("Curiosity", marks >= 2),
-            ScoreItem("Direct", you >= 2),
-            ScoreItem("Numbers", nums >= 2),
-            ScoreItem("Emphasis", caps >= 2),
+            ScoreItem("Hook", hookWords >= 4 || hookPhrases >= 1),
+            ScoreItem("Curiosity", marks >= 2 || hookPhrases >= 2),
+            ScoreItem("Direct", direct >= 2),
+            ScoreItem("Numbers", numbers >= 2),
+            ScoreItem("Emphasis", caps >= 2 || text.contains("वाह") || text.contains("OMG", true)),
         )
     }
 

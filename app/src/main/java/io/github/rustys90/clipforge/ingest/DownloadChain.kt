@@ -2,6 +2,8 @@ package io.github.rustys90.clipforge.ingest
 
 import android.content.Context
 import android.util.Log
+import com.arthenica.ffmpegkit.FFprobeKit
+import com.arthenica.ffmpegkit.ReturnCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -146,9 +148,31 @@ object DownloadChain {
         return@withContext coroutineScope {
         // MKV intermediate: max-quality downloads are VP9/AV1 + Opus,
         // which are unsafe in MP4. The pipeline probes with FFmpeg.
-        val dest = File(context.cacheDir, "youtube_${System.currentTimeMillis()}.mkv")
-        val failures = mutableListOf<String>()
         val videoId = YoutubeIngest.extractVideoId(url)
+            ?: throw IllegalArgumentException(
+                "Unsupported link. Paste a YouTube video, Shorts, youtu.be, or embed URL."
+            )
+        val dest = File(context.cacheDir, "youtube_${System.currentTimeMillis()}.mkv")
+        fun prepareFreshAttempt() {
+            if (dest.exists() && !dest.delete()) throw IllegalStateException("Could not clear previous partial download.")
+        }
+        suspend fun requireValidOutput(engine: String) {
+            if (!DownloadedMediaValidator.isValid(dest)) {
+                dest.delete()
+                throw IllegalStateException(engine + " returned an incomplete or invalid media file.")
+            }
+            // A container signature alone can also belong to a truncated/stale
+            // file. Probe the complete stream before exposing it to the editor.
+            val probe = FFprobeKit.getMediaInformation(dest.absolutePath)
+            val info = probe.mediaInformation
+            val duration = info?.duration?.toDoubleOrNull() ?: 0.0
+            val hasVideo = info?.streams?.any { it.type == "video" } == true
+            if (!ReturnCode.isSuccess(probe.returnCode) || duration <= 0.0 || !hasVideo) {
+                dest.delete()
+                throw IllegalStateException(engine + " returned media that FFprobe could not validate.")
+            }
+        }
+        val failures = mutableListOf<String>()
 
         val remoteConfig = RemoteConfigLoader.load(context)
         val orderedLanes = orderLanes(remoteConfig.engineOrder)
@@ -190,9 +214,11 @@ object DownloadChain {
         nextStage("watchpage")
         if (!EngineHealth.shouldSkip(context, "watchpage")) {
             try {
-                if (videoId != null &&
+                prepareFreshAttempt()
+                val downloaded = videoId != null &&
                     WatchPageEngine.tryDownload(context, videoId, dest, onProgress)
-                ) {
+                if (downloaded) {
+                    requireValidOutput("watchpage")
                     EngineHealth.recordSuccess(context, "watchpage")
                     Log.i(TAG, "Downloaded via watch-page scrape")
                     tokenSetupJob.cancel()
@@ -237,6 +263,7 @@ object DownloadChain {
             }
             nextStage(lane.label)
             try {
+                prepareFreshAttempt()
                 val poArgs = if (lane.wantsPoTokens && videoId != null && tokens?.visitorData != null) {
                     val clients = lane.base.playerClients
                         ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -258,6 +285,7 @@ object DownloadChain {
                         )
                     },
                 )
+                requireValidOutput(lane.label)
                 EngineHealth.recordSuccess(context, lane.label)
                 Log.i(TAG, "Downloaded via ${lane.label}")
                 tokenSetupJob.cancel()
@@ -287,8 +315,10 @@ object DownloadChain {
         nextStage("sabr")
         if (!EngineHealth.shouldSkip(context, SabrEngine.LABEL)) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
                 if (SabrEngine.tryDownload(context, vid, dest, onProgress)) {
+                    requireValidOutput("SABR")
                     EngineHealth.recordSuccess(context, SabrEngine.LABEL)
                     Log.i(TAG, "Downloaded via SABR/ustreamer")
                     tokenSetupJob.cancel()
@@ -312,11 +342,13 @@ object DownloadChain {
         nextStage("newpipe")
         if (!EngineHealth.shouldSkip(context, "newpipe")) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
                 val info = YoutubeIngest.fetchStreams(vid)
                 val bestStream = info.bestMuxed ?: info.best
                     ?: throw IllegalStateException("No downloadable streams found")
                 YoutubeIngest.downloadStream(context, bestStream.url, dest, onProgress)
+                requireValidOutput("NewPipe")
                 EngineHealth.recordSuccess(context, "newpipe")
                 Log.i(TAG, "Downloaded via NewPipeExtractor")
                 tokenSetupJob.cancel()
@@ -335,8 +367,10 @@ object DownloadChain {
         nextStage("invidious")
         if (!EngineHealth.shouldSkip(context, "invidious")) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
                 InvidiousEngine.download(context, vid, dest, onProgress)
+                requireValidOutput("Invidious")
                 EngineHealth.recordSuccess(context, "invidious")
                 Log.i(TAG, "Downloaded via Invidious")
                 tokenSetupJob.cancel()
@@ -355,8 +389,10 @@ object DownloadChain {
         nextStage("piped")
         if (!EngineHealth.shouldSkip(context, "piped")) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
                 PipedEngine.download(vid, dest, onProgress)
+                requireValidOutput("Piped")
                 EngineHealth.recordSuccess(context, "piped")
                 Log.i(TAG, "Downloaded via Piped")
                 tokenSetupJob.cancel()

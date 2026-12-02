@@ -121,10 +121,12 @@ object YoutubeIngest {
 
     private const val TAG = "YoutubeIngest"
 
-    private val VIDEO_ID_RE = Regex(
-        """(?i)(?:(?:www\.|m\.)?youtube\.com/watch\?[^#\s]*v=|(?:www\.)?youtu\.be/""" +
-            """|(?:www\.|m\.)?youtube\.com/shorts/|(?:www\.|m\.)?youtube(?:-nocookie)?\.com/embed/)""" +
-            """([A-Za-z0-9_-]{11})"""
+    private val VIDEO_ID_RE = Regex("[A-Za-z0-9_-]{11}")
+
+    private val YOUTUBE_HOSTS = setOf(
+        "youtube.com", "www.youtube.com", "m.youtube.com",
+        "youtu.be", "www.youtu.be",
+        "youtube-nocookie.com", "www.youtube-nocookie.com"
     )
 
     private val initGuard = Any()
@@ -153,8 +155,35 @@ object YoutubeIngest {
      * the URL is not a recognizable YouTube video link.
      */
     fun extractVideoId(url: String): String? {
-        val id = VIDEO_ID_RE.find(url.trim())?.groupValues?.getOrNull(1)
-        return id?.takeIf { it.length == 11 }
+        val raw = url.trim()
+        if (raw.isEmpty() || raw.any { it.isWhitespace() }) return null
+        return try {
+            val normalized = if (raw.startsWith("www.", true) ||
+                raw.startsWith("youtube.com/", true) ||
+                raw.startsWith("youtu.be/", true) ||
+                raw.startsWith("m.youtube.com/", true)
+            ) "https://$raw" else raw
+            val uri = java.net.URI(normalized)
+            val host = uri.host?.lowercase()?.removeSuffix(".") ?: return null
+            if (uri.scheme !in setOf("http", "https") || host !in YOUTUBE_HOSTS) return null
+            val candidate = when {
+                host == "youtu.be" || host == "www.youtu.be" ->
+                    uri.path.trim('/').substringBefore('/')
+                uri.path == "/watch" ->
+                    uri.rawQuery?.split('&')?.firstNotNullOfOrNull { part ->
+                        val pair = part.split('=', limit = 2)
+                        if (pair.size == 2 && pair[0] == "v") pair[1] else null
+                    }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                uri.path.startsWith("/shorts/") ->
+                    uri.path.removePrefix("/shorts/").substringBefore('/')
+                uri.path.startsWith("/embed/") ->
+                    uri.path.removePrefix("/embed/").substringBefore('/')
+                else -> null
+            }
+            candidate?.takeIf { VIDEO_ID_RE.matches(it) }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /**

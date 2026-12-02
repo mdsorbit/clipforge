@@ -7,11 +7,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
-        android:name=".ClipforgeApp"
-        android:allowBackup="true"
+        android:name=".ClipForgeApp"
+        android:allowBackup="false"
         android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Clipforge"
+        android:label="MDS Moment AI"
         android:supportsRtl="true"
         android:theme="@style/Theme.Clipforge">
         <activity

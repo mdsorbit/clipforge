@@ -159,10 +159,46 @@ class EditorViewModel : ViewModel() {
                         )
                     }
                 }
-                val picked = clipPicker?.pickClips(path, words, _uiState.value.durationMs, targetSeconds)
-                    .orEmpty()
-                // Rank by viral potential (Gemini when the user supplied a key,
-                // heuristics otherwise) and relabel best-first
+                // Gemini first proposes moments from the timed transcript; if unavailable,
+                // retain the on-device scene/speech-aware picker as a reliable fallback.
+                val geminiMoments = geminiApiKey?.takeIf { it.isNotBlank() }?.let { key ->
+                    io.github.rustys90.clipforge.pipeline.ViralityScorer.detectMomentsWithGemini(
+                        words, _uiState.value.durationMs, targetSeconds, key
+                    )
+                }
+                val durationMs = _uiState.value.durationMs
+                // An empty Gemini response is not a successful result: fall back to
+                // the on-device picker instead of leaving the editor with no moments.
+                val pickedByEngine = geminiMoments?.takeIf { it.isNotEmpty() }
+                    ?: clipPicker?.pickClips(path, words, durationMs, targetSeconds).orEmpty()
+                // If speech recognition returns no words (or the picker finds no
+                // candidate), still create a safe video segment so export can proceed.
+                val picked = if (pickedByEngine.isNotEmpty()) {
+                    pickedByEngine
+                } else if (durationMs > 0L) {
+                    // No transcript / no ranked moments: still produce up to three
+                    // non-overlapping clips so offline processing never silently
+                    // lands on a player-only screen.
+                    val clipLengthMs = (targetSeconds * 1000L).coerceAtMost(durationMs)
+                    val fallbackClips = mutableListOf<Clip>()
+                    var startMs = 0L
+                    while (fallbackClips.size < 3 && startMs < durationMs) {
+                        val endMs = (startMs + clipLengthMs).coerceAtMost(durationMs)
+                        if (endMs - startMs >= 5_000L) {
+                            fallbackClips += Clip(
+                                id = java.util.UUID.randomUUID().toString(),
+                                startMs = startMs,
+                                endMs = endMs,
+                                label = "Auto clip " + (fallbackClips.size + 1)
+                            )
+                        }
+                        startMs += clipLengthMs
+                    }
+                    fallbackClips
+                } else {
+                    emptyList()
+                }
+                // Rank the proposed moments (Gemini checklist when keyed, local heuristics otherwise).
                 val ranked = io.github.rustys90.clipforge.pipeline.ViralityScorer
                     .rank(words, picked, geminiApiKey)
                 val clips = ranked.mapIndexed { i, rc ->

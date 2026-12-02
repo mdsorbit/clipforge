@@ -1,6 +1,8 @@
 package io.github.rustys90.clipforge
 
 import android.net.Uri
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -31,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /** Entry point: home screen → editor screen with full pipeline wired. */
 class MainActivity : ComponentActivity() {
@@ -107,7 +110,22 @@ private fun AppNavigation() {
                 val info = withContext(Dispatchers.IO) {
                     videoEngine.getVideoInfo(s.videoPath)
                 }
-                val durationMs = info?.durationMs ?: 0L
+                // FFprobe may return zero for some phone-recorded/container videos.
+                // Fall back to Android's MediaMetadataRetriever before starting analysis.
+                val durationMs = info?.durationMs?.takeIf { it > 0L } ?: withContext(Dispatchers.IO) {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(s.videoPath)
+                        retriever.extractMetadata(
+                            android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
+                        )?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    } catch (e: Exception) {
+                        Log.w("MDSMomentAI", "Could not read video duration", e)
+                        0L
+                    } finally {
+                        try { retriever.release() } catch (_: Exception) { }
+                    }
+                }
 
                 // Generate waveform in background
                 scope.launch(Dispatchers.IO) {
@@ -129,33 +147,24 @@ private fun AppNavigation() {
                 viewModel = viewModel,
                 onBack = { screen = Screen.Home },
                 onExportComplete = { outputPath ->
-                    // Show a snackbar/toast with the export location
-                    // The file is in app cache; copy to Downloads for easy access
-                    scope.launch(Dispatchers.IO) {
-                        try {
-                            val src = File(outputPath)
-                            val downloads = android.os.Environment.getExternalStoragePublicDirectory(
-                                android.os.Environment.DIRECTORY_DOWNLOADS
-                            )
-                            val dest = File(downloads, "ClipForge_${System.currentTimeMillis()}.mp4")
-                            src.copyTo(dest, overwrite = true)
-                            withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "Saved to Downloads: ${dest.name}",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        } catch (e: Exception) {
-                            Log.e("MainActivity", "Failed to copy export", e)
-                            withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "Exported to: $outputPath",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
+                    try {
+                        withContext(Dispatchers.IO) {
+                            saveVideoToGallery(context, File(outputPath))
                         }
+                        android.widget.Toast.makeText(
+                            context,
+                            "Saved to Gallery: Movies/MDS Moment AI",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        true
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "Failed to save export to Gallery", e)
+                        android.widget.Toast.makeText(
+                            context,
+                            "Gallery save failed: ${e.message}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        false
                     }
                 }
             )
@@ -230,10 +239,10 @@ fun HomeScreen(
                     }
             }
             Spacer(Modifier.width(10.dp))
-            Text("ClipForge", style = MaterialTheme.typography.displayMedium)
+            Text("MDS Moment AI", style = MaterialTheme.typography.displayMedium)
         }
         Text(
-            "Turn YouTube links and local videos into captioned shorts — on your phone.",
+            "Long video se 3 smart Shorts banao — YouTube link ya phone gallery se.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -270,7 +279,7 @@ fun HomeScreen(
         OutlinedTextField(
             value = url,
             onValueChange = { url = it; urlError = null },
-            label = { Text("YouTube video URL") },
+            label = { Text("YouTube video link paste karo") },
             placeholder = { Text("https://www.youtube.com/watch?v=…") },
             isError = urlError != null,
             supportingText = urlError?.let { { Text(it) } },
@@ -278,6 +287,29 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             enabled = !isLoading
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                val pasted = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                if (pasted.isNotBlank()) {
+                    url = pasted.trim()
+                    urlError = null
+                } else {
+                    urlError = "Clipboard mein YouTube link nahi mila."
+                }
+            }) { Text("Paste Link") }
+        }
+
+        Text(
+            "Kaise kaam karega: link/video select → AI moments find → 3 clips export → Gallery mein save",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Button(
@@ -330,7 +362,7 @@ fun HomeScreen(
             if (isLoading || ytDownloading) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp))
             } else {
-                Text("Download & Clip")
+                Text("Generate 3 Clips Automatically")
             }
         }
         // Runway loader: the airplane taxis on real download progress and
@@ -349,7 +381,7 @@ fun HomeScreen(
             onClick = { pickVideo.launch("video/*") },
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading
-        ) { Text("Pick a video file") }
+        ) { Text("Choose Video from Phone") }
 
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
@@ -819,4 +851,72 @@ private fun SpeechModel.toEngineModel(): ModelManager.SpeechModel = when (this) 
     SpeechModel.TINY -> ModelManager.SpeechModel.TINY_EN
     SpeechModel.BASE -> ModelManager.SpeechModel.BASE
     SpeechModel.SMALL -> ModelManager.SpeechModel.SMALL_Q5_1
+}
+
+
+/** Save an exported MP4 through MediaStore, skipping an identical clip already saved. */
+private fun saveVideoToGallery(context: android.content.Context, source: File): Uri {
+    require(source.isFile && source.length() > 0L) { "Export file is missing or empty." }
+    val digest = MessageDigest.getInstance("SHA-256")
+    source.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    val contentHash = digest.digest().joinToString("") { "%02x".format(it) }
+    val resolver = context.contentResolver
+    val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.DESCRIPTION} = ?"
+    resolver.query(
+        collection,
+        arrayOf(MediaStore.Video.Media._ID),
+        selection,
+        arrayOf("Movies/MDS Moment AI/", contentHash),
+        null
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val existingId = cursor.getLong(0)
+            return Uri.withAppendedPath(collection, existingId.toString())
+        }
+    }
+    val values = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, "MDS_Moment_AI_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.mp4")
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/MDS Moment AI")
+        put(MediaStore.Video.Media.DESCRIPTION, contentHash)
+        put(MediaStore.Video.Media.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(collection, values)
+        ?: throw java.io.IOException("Could not create Gallery entry.")
+    try {
+        var copiedBytes = 0L
+        resolver.openOutputStream(uri, "w")?.use { output ->
+            source.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    copiedBytes += count
+                }
+                output.flush()
+            }
+        } ?: throw java.io.IOException("Could not open Gallery output stream.")
+        check(copiedBytes == source.length() && copiedBytes > 0L) {
+            "Gallery copy is incomplete."
+        }
+        val published = ContentValues().apply {
+            put(MediaStore.Video.Media.IS_PENDING, 0)
+        }
+        check(resolver.update(uri, published, null, null) > 0) {
+            "Could not publish video in Gallery."
+        }
+        return uri
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
 }

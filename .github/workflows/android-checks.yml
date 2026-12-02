@@ -1,0 +1,39 @@
+name: MDS Moment AI code checks
+
+on:
+  push:
+    branches:
+      - mds-moment-ai/android-build-repair
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests-and-kotlin-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Run all app unit tests
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Compile app Kotlin sources
+        run: gradle --no-daemon --stacktrace :app:compileDebugKotlin

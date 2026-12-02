@@ -145,7 +145,7 @@ class Pipeline(
                     } else fallback
                 }
                 onProgress(1.0f)
-                words
+                CaptionTimingNormalizer.normalize(words)
             } finally {
                 engine.close()
                 wavFile.delete()
@@ -189,24 +189,31 @@ class Pipeline(
                 val wordsInWindow = words.count { it.startMs >= windowStart && it.startMs < windowEnd }
                 val density = wordsInWindow.toDouble() / targetSeconds
 
-                // Prefer windows with good speech density (2-4 words/sec is ideal)
-                var score = when {
-                    density < 0.5 -> 0.0 // too sparse
-                    density > 6.0 -> 0.5 // too dense, penalize
-                    else -> density / 4.0 // normalize to 0-1
+                // Density is useful, but should not dominate: reward a fast hook,
+                // curiosity and direct address using the same Hindi/Hinglish-aware
+                // offline signals used by the final ranking pass.
+                val densityScore = when {
+                    density < 0.5 -> 0.0
+                    density > 6.0 -> 0.55
+                    else -> (density / 4.0).coerceIn(0.0, 1.0)
                 }
+                val candidateClip = Clip(
+                    id = "candidate",
+                    startMs = windowStart,
+                    endMs = windowEnd,
+                    label = "Candidate"
+                )
+                val languageAwareScore = ViralityScorer.scoreHeuristic(words, candidateClip)
+                var score = (densityScore * 0.42 + languageAwareScore * 0.58)
 
-                // Penalize windows that start in the middle of a spoken word
+                // Penalize cuts through spoken words and clips with a weak opening.
                 val startsMidWord = words.any { it.startMs < windowStart && it.endMs > windowStart }
-                if (startsMidWord) score *= 0.6
-
-                // Hook boost: a dense opening 3 seconds grabs attention
-                val hookWords = words.count { it.startMs >= windowStart && it.startMs < windowStart + 3000 }
-                if (hookWords >= 6) score += 0.15
-
-                if (score > 0.1) {
-                    candidates.add(Triple(windowStart, windowEnd, score))
+                if (startsMidWord) score *= 0.78
+                val hookWords = words.count {
+                    it.startMs >= windowStart && it.startMs < windowStart + 3000
                 }
+                if (hookWords < 2) score *= 0.72
+                if (score > 0.12) candidates.add(Triple(windowStart, windowEnd, score))
 
                 windowStart += stepMs
             }
@@ -219,29 +226,41 @@ class Pipeline(
                 emptyList()
             }
 
-            // Pick top 3 non-overlapping candidates, snapping edges to scene cuts
-            // and then to complete thoughts (sentence boundaries)
+            // Greedy diversity selection: reject overlapping windows and clips
+            // that repeat almost the same transcript, even if their timestamps differ.
             val sorted = candidates.sortedByDescending { it.third }
             val picked = mutableListOf<Pair<Long, Long>>()
+            val pickedTerms = mutableListOf<Set<String>>()
+            fun terms(start: Long, end: Long): Set<String> = words.asSequence()
+                .filter { it.startMs >= start && it.startMs < end }
+                .map { it.text.lowercase().trim().trimEnd('.', ',', '!', '?', '؟') }
+                .filter { it.length > 2 && it !in setOf("और", "लेकिन", "क्योंकि", "this", "that", "with", "from", "और", "है", "था", "the", "you") }
+                .toSet()
+
             for ((start, end, _) in sorted) {
                 if (picked.size >= 3) break
                 val s = snapToScene(start, sceneCuts, durationMs)
                 var e = snapToScene(end, sceneCuts, durationMs)
-                if (e <= s + 5000) e = end // snapping collapsed the clip; keep original end
-                // Complete-thought trim: extend/shrink edges to sentence boundaries
+                if (e <= s + 5000) e = end
                 var (ts, te) = trimToCompleteThought(s, e, words, durationMs)
-                // Topic-boundary ending: nudge the end to a nearby topic shift
-                // (forward up to 2.5s, or back up to 1s so we never break the
-                // complete thought we just formed)
                 val tb = topicBounds.minByOrNull { abs(it - te) }
                 if (tb != null && tb >= te - 1000 && tb <= te + 2500 &&
                     tb > ts + 8000 && abs(tb - te) > 200
-                ) {
-                    te = tb
+                ) te = tb
+
+                val overlapMs = picked.maxOfOrNull { (ps, pe) ->
+                    (minOf(te, pe) - maxOf(ts, ps)).coerceAtLeast(0L)
+                } ?: 0L
+                val shorter = minOf(te - ts, picked.minOfOrNull { it.second - it.first } ?: Long.MAX_VALUE)
+                val overlapsTooMuch = shorter > 0 && overlapMs.toDouble() / shorter >= 0.35
+                val candidateTerms = terms(ts, te)
+                val repeatsTopic = pickedTerms.any { existing ->
+                    val union = candidateTerms union existing
+                    union.isNotEmpty() && (candidateTerms intersect existing).size.toDouble() / union.size >= 0.68
                 }
-                val overlaps = picked.any { (ps, pe) -> ts < pe && te > ps }
-                if (!overlaps && te > ts + 5000) {
+                if (!overlapsTooMuch && !repeatsTopic && te > ts + 5000) {
                     picked.add(ts to te)
+                    pickedTerms.add(candidateTerms)
                 }
             }
 
@@ -647,7 +666,7 @@ class Pipeline(
                     )
                     // White text on semi-transparent black bar, top-left aligned
                     sb.appendLine(
-                        "Style: Default,Arial,64,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,64,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,0,0,1,2,0,7,10,10,10,1"
                     )
                 }
@@ -660,7 +679,7 @@ class Pipeline(
                     )
                     // Bold white with black outline, top-left aligned
                     sb.appendLine(
-                        "Style: Default,Arial Black,72,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,72,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,1,0,1,3,0,7,10,10,10,1"
                     )
                 }
@@ -673,7 +692,7 @@ class Pipeline(
                     )
                     // Hormozi-style: extra-bold white, active word red
                     sb.appendLine(
-                        "Style: Default,Arial Black,76,&H00FFFFFF,&H000000FF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,76,&H00FFFFFF,&H000000FF,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,1,0,1,4,0,7,10,10,10,1"
                     )
                 }
@@ -686,7 +705,7 @@ class Pipeline(
                     )
                     // MrBeast-style: extra-bold white, active word green
                     sb.appendLine(
-                        "Style: Default,Arial Black,76,&H00FFFFFF,&H0000FF00,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,76,&H00FFFFFF,&H0000FF00,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,1,0,1,4,0,7,10,10,10,1"
                     )
                 }
@@ -699,14 +718,14 @@ class Pipeline(
                     )
                     // Minimal: smaller white text, thin outline
                     sb.appendLine(
-                        "Style: Default,Arial,54,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,54,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
                                 "0,0,0,0,100,100,0,0,1,1,1,7,10,10,10,1"
                     )
                 }
             }
             // Hook overlay style: big yellow hook line near the top
             sb.appendLine(
-                "Style: Hook,Arial Black,84,&H0000FFFF,&H000019FF,&H00000000,&H80000000," +
+                "Style: Hook,Noto Sans Devanagari,84,&H0000FFFF,&H000019FF,&H00000000,&H80000000," +
                         "1,0,0,0,100,100,0,0,1,3,0,7,10,10,10,1"
             )
 

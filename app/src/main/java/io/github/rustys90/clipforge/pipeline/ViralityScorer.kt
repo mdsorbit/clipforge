@@ -35,6 +35,85 @@ data class RankedClip(
 object ViralityScorer {
 
     /**
+     * Ask Gemini to find complete, high-interest moments directly from the
+     * word-timed transcript. Returns null on API/JSON failure so offline
+     * candidate detection remains available.
+     */
+    suspend fun detectMomentsWithGemini(
+        words: List<CaptionWord>,
+        durationMs: Long,
+        targetSeconds: Int,
+        apiKey: String,
+    ): List<Clip>? = withContext(Dispatchers.IO) {
+        if (words.isEmpty() || durationMs <= 0 || apiKey.isBlank()) return@withContext null
+        var conn: HttpURLConnection? = null
+        try {
+            val transcript = words.joinToString("\\n") { w ->
+                "${w.startMs / 1000.0}-${w.endMs / 1000.0}s: ${w.text}"
+            }.take(24000)
+            val prompt = """
+                Find up to 3 excellent standalone short-video moments in this transcript.
+                Prefer surprising, emotional, useful, suspenseful or funny moments with a strong opening
+                and a complete thought. Hindi and Hinglish are equally important.
+                Each moment should be 10 to ${targetSeconds.coerceIn(10, 90)} seconds long,
+                fit inside the source duration (${durationMs / 1000} seconds), and start/end near
+                word boundaries. Do not invent content or timestamps.
+                Return ONLY JSON: {"moments":[{"start_sec":12.3,"end_sec":42.1,"reason":"short reason"}]}
+                Transcript (timestamps are seconds):
+                $transcript
+            """.trimIndent()
+            val body = JSONObject()
+                .put("contents", org.json.JSONArray().put(JSONObject().put(
+                    "parts", org.json.JSONArray().put(JSONObject().put("text", prompt))
+                )))
+                .put("generationConfig", JSONObject()
+                    .put("responseMimeType", "application/json")
+                    .put("maxOutputTokens", 512))
+                .toString()
+            conn = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("x-goog-api-key", apiKey)
+            conn.connectTimeout = 15000
+            conn.readTimeout = 45000
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode !in 200..299) {
+                Log.w(TAG, "Gemini moment detection HTTP ${conn.responseCode}")
+                return@withContext null
+            }
+            val response = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            val text = response.getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
+                .getString("text")
+            val moments = JSONObject(text).optJSONArray("moments") ?: return@withContext null
+            val found = mutableListOf<Clip>()
+            for (i in 0 until moments.length()) {
+                val item = moments.optJSONObject(i) ?: continue
+                val start = (item.optDouble("start_sec", -1.0) * 1000).toLong()
+                val end = (item.optDouble("end_sec", -1.0) * 1000).toLong()
+                val s = start.coerceIn(0L, durationMs)
+                val e = end.coerceIn(0L, durationMs)
+                if (s < e && e - s >= 10000L && e - s <= targetSeconds.coerceIn(10, 90) * 1000L + 5000L) {
+                    found.add(Clip(
+                        id = java.util.UUID.randomUUID().toString(),
+                        startMs = s,
+                        endMs = e,
+                        label = item.optString("reason").take(60).ifBlank { "Gemini moment" }
+                    ))
+                }
+            }
+            found.distinctBy { it.startMs / 3000L }.take(3).ifEmpty { null }
+        } catch (e: Exception) {
+            Log.w(TAG, "Gemini moment detection failed; using offline picker", e)
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
      * Rank clips best-first, each with an auditable score breakdown.
      * Never throws — worst case is heuristic-only ordering.
      */

@@ -327,7 +327,7 @@ class VideoEngine(private val context: Context) {
                 cropFilter(cropCenterX, useBlurFill, punchIntervalsSec)
         if (assPath != null) {
             val escapedPath = assPath.replace(":", "\\:").replace("'", "\\'")
-            vf += ",subtitles='$escapedPath'"
+            vf += ",subtitles='$escapedPath':fontsdir='/system/fonts'"
         }
         val af = "aselect='$sel',asetpts=N/SR/TB,$AUDIO_FILTER"
 

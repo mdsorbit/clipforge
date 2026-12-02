@@ -151,6 +151,15 @@ object DownloadChain {
                 "Unsupported link. Paste a YouTube video, Shorts, youtu.be, or embed URL."
             )
         val dest = File(context.cacheDir, "youtube_${System.currentTimeMillis()}.mkv")
+        fun prepareFreshAttempt() {
+            if (dest.exists() && !dest.delete()) throw IllegalStateException("Could not clear previous partial download.")
+        }
+        fun requireValidOutput(engine: String) {
+            if (!DownloadedMediaValidator.isValid(dest)) {
+                dest.delete()
+                throw IllegalStateException(engine + " returned an incomplete or invalid media file.")
+            }
+        }
         val failures = mutableListOf<String>()
 
         val remoteConfig = RemoteConfigLoader.load(context)
@@ -193,8 +202,10 @@ object DownloadChain {
         nextStage("watchpage")
         if (!EngineHealth.shouldSkip(context, "watchpage")) {
             try {
+                prepareFreshAttempt()
                 if (videoId != null &&
-                    WatchPageEngine.tryDownload(context, videoId, dest, onProgress)
+                    WatchPageEngine.tryDownload(context, videoId, dest, onProgress) &&
+                    DownloadedMediaValidator.isValid(dest)
                 ) {
                     EngineHealth.recordSuccess(context, "watchpage")
                     Log.i(TAG, "Downloaded via watch-page scrape")
@@ -240,6 +251,7 @@ object DownloadChain {
             }
             nextStage(lane.label)
             try {
+                prepareFreshAttempt()
                 val poArgs = if (lane.wantsPoTokens && videoId != null && tokens?.visitorData != null) {
                     val clients = lane.base.playerClients
                         ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -261,6 +273,7 @@ object DownloadChain {
                         )
                     },
                 )
+                requireValidOutput(lane.label)
                 EngineHealth.recordSuccess(context, lane.label)
                 Log.i(TAG, "Downloaded via ${lane.label}")
                 tokenSetupJob.cancel()
@@ -290,8 +303,9 @@ object DownloadChain {
         nextStage("sabr")
         if (!EngineHealth.shouldSkip(context, SabrEngine.LABEL)) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
-                if (SabrEngine.tryDownload(context, vid, dest, onProgress)) {
+                if (SabrEngine.tryDownload(context, vid, dest, onProgress) && DownloadedMediaValidator.isValid(dest)) {
                     EngineHealth.recordSuccess(context, SabrEngine.LABEL)
                     Log.i(TAG, "Downloaded via SABR/ustreamer")
                     tokenSetupJob.cancel()
@@ -315,11 +329,13 @@ object DownloadChain {
         nextStage("newpipe")
         if (!EngineHealth.shouldSkip(context, "newpipe")) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
                 val info = YoutubeIngest.fetchStreams(vid)
                 val bestStream = info.bestMuxed ?: info.best
                     ?: throw IllegalStateException("No downloadable streams found")
                 YoutubeIngest.downloadStream(context, bestStream.url, dest, onProgress)
+                requireValidOutput("NewPipe")
                 EngineHealth.recordSuccess(context, "newpipe")
                 Log.i(TAG, "Downloaded via NewPipeExtractor")
                 tokenSetupJob.cancel()
@@ -338,8 +354,10 @@ object DownloadChain {
         nextStage("invidious")
         if (!EngineHealth.shouldSkip(context, "invidious")) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
                 InvidiousEngine.download(context, vid, dest, onProgress)
+                requireValidOutput("Invidious")
                 EngineHealth.recordSuccess(context, "invidious")
                 Log.i(TAG, "Downloaded via Invidious")
                 tokenSetupJob.cancel()
@@ -358,8 +376,10 @@ object DownloadChain {
         nextStage("piped")
         if (!EngineHealth.shouldSkip(context, "piped")) {
             try {
+                prepareFreshAttempt()
                 val vid = videoId ?: throw IllegalStateException("Invalid YouTube URL")
                 PipedEngine.download(vid, dest, onProgress)
+                requireValidOutput("Piped")
                 EngineHealth.recordSuccess(context, "piped")
                 Log.i(TAG, "Downloaded via Piped")
                 tokenSetupJob.cancel()

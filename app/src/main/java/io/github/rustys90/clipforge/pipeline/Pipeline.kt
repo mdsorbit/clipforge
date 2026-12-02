@@ -666,7 +666,7 @@ class Pipeline(
                     )
                     // White text on semi-transparent black bar, top-left aligned
                     sb.appendLine(
-                        "Style: Default,Arial,64,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,64,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,0,0,1,2,0,7,10,10,10,1"
                     )
                 }
@@ -679,7 +679,7 @@ class Pipeline(
                     )
                     // Bold white with black outline, top-left aligned
                     sb.appendLine(
-                        "Style: Default,Arial Black,72,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,72,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,1,0,1,3,0,7,10,10,10,1"
                     )
                 }
@@ -692,7 +692,7 @@ class Pipeline(
                     )
                     // Hormozi-style: extra-bold white, active word red
                     sb.appendLine(
-                        "Style: Default,Arial Black,76,&H00FFFFFF,&H000000FF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,76,&H00FFFFFF,&H000000FF,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,1,0,1,4,0,7,10,10,10,1"
                     )
                 }
@@ -718,14 +718,14 @@ class Pipeline(
                     )
                     // Minimal: smaller white text, thin outline
                     sb.appendLine(
-                        "Style: Default,Arial,54,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,54,&H00FFFFFF,&H000019FF,&H00000000,&H80000000," +
                                 "0,0,0,0,100,100,0,0,1,1,1,7,10,10,10,1"
                     )
                 }
             }
             // Hook overlay style: big yellow hook line near the top
             sb.appendLine(
-                "Style: Hook,Arial Black,84,&H0000FFFF,&H000019FF,&H00000000,&H80000000," +
+                "Style: Hook,Noto Sans Devanagari,84,&H0000FFFF,&H000019FF,&H00000000,&H80000000," +
                         "1,0,0,0,100,100,0,0,1,3,0,7,10,10,10,1"
             )
 

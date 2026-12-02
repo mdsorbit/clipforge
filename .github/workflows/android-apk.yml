@@ -2,6 +2,9 @@ name: MDS Moment AI Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - mds-moment-ai/android-build-repair
 
 permissions:
   contents: read

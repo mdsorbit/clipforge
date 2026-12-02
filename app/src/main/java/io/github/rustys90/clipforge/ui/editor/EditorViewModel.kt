@@ -159,10 +159,16 @@ class EditorViewModel : ViewModel() {
                         )
                     }
                 }
-                val picked = clipPicker?.pickClips(path, words, _uiState.value.durationMs, targetSeconds)
-                    .orEmpty()
-                // Rank by viral potential (Gemini when the user supplied a key,
-                // heuristics otherwise) and relabel best-first
+                // Gemini first proposes moments from the timed transcript; if unavailable,
+                // retain the on-device scene/speech-aware picker as a reliable fallback.
+                val geminiMoments = geminiApiKey?.takeIf { it.isNotBlank() }?.let { key ->
+                    io.github.rustys90.clipforge.pipeline.ViralityScorer.detectMomentsWithGemini(
+                        words, _uiState.value.durationMs, targetSeconds, key
+                    )
+                }
+                val picked = geminiMoments
+                    ?: clipPicker?.pickClips(path, words, _uiState.value.durationMs, targetSeconds).orEmpty()
+                // Rank the proposed moments (Gemini checklist when keyed, local heuristics otherwise).
                 val ranked = io.github.rustys90.clipforge.pipeline.ViralityScorer
                     .rank(words, picked, geminiApiKey)
                 val clips = ranked.mapIndexed { i, rc ->

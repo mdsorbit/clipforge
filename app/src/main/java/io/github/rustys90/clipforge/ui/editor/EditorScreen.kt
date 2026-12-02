@@ -100,11 +100,49 @@ fun EditorScreen(
         }
     }
 
-    // one-shot export delivery
+    // Automatically export the three highest-ranked clips, one at a time.
+    var autoExportQueue by remember(uiState.videoPath) {
+        mutableStateOf<List<String>>(emptyList())
+    }
+    var autoExportIndex by remember(uiState.videoPath) { mutableStateOf(0) }
+    var autoExportStarted by remember(uiState.videoPath) { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.state, uiState.clips) {
+        if (
+            uiState.state == EditorState.READY &&
+            uiState.clips.isNotEmpty() &&
+            !autoExportStarted
+        ) {
+            autoExportStarted = true
+            autoExportQueue = uiState.clips.take(3).map { it.id }
+            autoExportIndex = 0
+            uiState.clips.firstOrNull()?.let { first ->
+                val out = File(
+                    context.cacheDir,
+                    "MDS_Moment_AI_1_${System.currentTimeMillis()}.mp4"
+                ).absolutePath
+                viewModel.selectClip(first.id)
+                viewModel.exportSelected(out)
+            }
+        }
+    }
+
+    // Save each completed export, then automatically start the next best clip.
     LaunchedEffect(uiState.exportedPath) {
         uiState.exportedPath?.let { path ->
             viewModel.consumeExportedPath()
             onExportComplete(path)
+            val nextIndex = autoExportIndex + 1
+            val nextId = autoExportQueue.getOrNull(nextIndex)
+            if (nextId != null) {
+                autoExportIndex = nextIndex
+                viewModel.selectClip(nextId)
+                val out = File(
+                    context.cacheDir,
+                    "MDS_Moment_AI_${nextIndex + 1}_${System.currentTimeMillis()}.mp4"
+                ).absolutePath
+                viewModel.exportSelected(out)
+            }
         }
     }
 

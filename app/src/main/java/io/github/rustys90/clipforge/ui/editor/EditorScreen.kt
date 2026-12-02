@@ -79,27 +79,6 @@ fun EditorScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    // One-link workflow: once analysis has selected the strongest clip,
-    // render it automatically without asking the user to press Export.
-    var autoExportStarted by remember(uiState.videoPath) { mutableStateOf(false) }
-    LaunchedEffect(uiState.state, uiState.selectedClipId) {
-        if (
-            uiState.state == EditorState.READY &&
-            uiState.selectedClipId != null &&
-            !autoExportStarted
-        ) {
-            autoExportStarted = true
-            val clip = uiState.selectedClip
-            if (clip != null) {
-                val output = File(
-                    context.cacheDir,
-                    "MDS_Moment_AI_${System.currentTimeMillis()}.mp4"
-                ).absolutePath
-                viewModel.exportSelected(output)
-            }
-        }
-    }
-
     // Automatically export the three highest-ranked clips, one at a time.
     var autoExportQueue by remember(uiState.videoPath) {
         mutableStateOf<List<String>>(emptyList())

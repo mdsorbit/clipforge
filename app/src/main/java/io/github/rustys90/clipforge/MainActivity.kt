@@ -131,24 +131,23 @@ private fun AppNavigation() {
                 viewModel = viewModel,
                 onBack = { screen = Screen.Home },
                 onExportComplete = { outputPath ->
-                    scope.launch {
-                        try {
-                            val savedUri = withContext(Dispatchers.IO) {
-                                saveVideoToGallery(context, File(outputPath))
-                            }
-                            android.widget.Toast.makeText(
-                                context,
-                                "Saved to Gallery: Movies/MDS Moment AI",
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
-                        } catch (e: Exception) {
-                            Log.e("MainActivity", "Failed to save export to Gallery", e)
-                            android.widget.Toast.makeText(
-                                context,
-                                "Gallery save failed: ${e.message}",
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
+                    try {
+                        withContext(Dispatchers.IO) {
+                            saveVideoToGallery(context, File(outputPath))
                         }
+                        android.widget.Toast.makeText(
+                            context,
+                            "Saved to Gallery: Movies/MDS Moment AI",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "Failed to save export to Gallery", e)
+                        android.widget.Toast.makeText(
+                            context,
+                            "Gallery save failed: ${e.message}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        throw e
                     }
                 }
             )

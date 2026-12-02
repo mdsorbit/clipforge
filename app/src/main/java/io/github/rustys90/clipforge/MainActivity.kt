@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /** Entry point: home screen → editor screen with full pipeline wired. */
 class MainActivity : ComponentActivity() {
@@ -815,17 +816,42 @@ private fun SpeechModel.toEngineModel(): ModelManager.SpeechModel = when (this) 
 }
 
 
-/** Save an exported MP4 through MediaStore (works with Android scoped storage). */
+/** Save an exported MP4 through MediaStore, skipping an identical clip already saved. */
 private fun saveVideoToGallery(context: android.content.Context, source: File): Uri {
     require(source.isFile && source.length() > 0L) { "Export file is missing or empty." }
+    val digest = MessageDigest.getInstance("SHA-256")
+    source.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    val contentHash = digest.digest().joinToString("") { "%02x".format(it) }
+    val resolver = context.contentResolver
+    val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.DESCRIPTION} = ?"
+    resolver.query(
+        collection,
+        arrayOf(MediaStore.Video.Media._ID),
+        selection,
+        arrayOf("Movies/MDS Moment AI/", contentHash),
+        null
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val existingId = cursor.getLong(0)
+            return Uri.withAppendedPath(collection, existingId.toString())
+        }
+    }
     val values = ContentValues().apply {
         put(MediaStore.Video.Media.DISPLAY_NAME, "MDS_Moment_AI_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.mp4")
         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
         put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/MDS Moment AI")
+        put(MediaStore.Video.Media.DESCRIPTION, contentHash)
         put(MediaStore.Video.Media.IS_PENDING, 1)
     }
-    val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+    val uri = resolver.insert(collection, values)
         ?: throw java.io.IOException("Could not create Gallery entry.")
     try {
         var copiedBytes = 0L

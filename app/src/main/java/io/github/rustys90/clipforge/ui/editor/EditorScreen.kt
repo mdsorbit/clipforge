@@ -85,7 +85,6 @@ fun EditorScreen(
     }
     var autoExportIndex by remember(uiState.videoPath) { mutableStateOf(0) }
     var autoExportStarted by remember(uiState.videoPath) { mutableStateOf(false) }
-    var autoExportPaused by remember(uiState.videoPath) { mutableStateOf(false) }
     var gallerySaveFailed by remember(uiState.videoPath) { mutableStateOf(false) }
 
     LaunchedEffect(uiState.state, uiState.clips) {
@@ -112,7 +111,6 @@ fun EditorScreen(
     // recomposition loop: keep the error visible and let the user retry manually.
     LaunchedEffect(uiState.state, uiState.errorMessage) {
         if (uiState.state == EditorState.ERROR && autoExportQueue.isNotEmpty()) {
-            autoExportPaused = true
         }
     }
 
@@ -127,7 +125,6 @@ fun EditorScreen(
                 false
             }
             if (!saved) {
-                autoExportPaused = true
                 gallerySaveFailed = true
                 return@LaunchedEffect
             }
@@ -369,7 +366,6 @@ fun EditorScreen(
                     Column {
                         TextButton(
                             onClick = {
-                                autoExportPaused = false
                                 viewModel.clearError()
                                 val clip = uiState.selectedClip
                                 if (clip != null) {
@@ -384,8 +380,7 @@ fun EditorScreen(
                                 autoExportQueue = emptyList()
                                 autoExportIndex = 0
                                 autoExportStarted = true
-                                autoExportPaused = false
-                                viewModel.clearError()
+                                        viewModel.clearError()
                             }
                         ) { Text("Reset queue") }
                         TextButton(onClick = viewModel::clearError) { Text("Dismiss") }

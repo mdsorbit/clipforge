@@ -819,7 +819,7 @@ private fun SpeechModel.toEngineModel(): ModelManager.SpeechModel = when (this) 
 private fun saveVideoToGallery(context: android.content.Context, source: File): Uri {
     require(source.isFile && source.length() > 0L) { "Export file is missing or empty." }
     val values = ContentValues().apply {
-        put(MediaStore.Video.Media.DISPLAY_NAME, "MDS_Moment_AI_${System.currentTimeMillis()}.mp4")
+        put(MediaStore.Video.Media.DISPLAY_NAME, "MDS_Moment_AI_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.mp4")
         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
         put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/MDS Moment AI")
         put(MediaStore.Video.Media.IS_PENDING, 1)
@@ -828,9 +828,22 @@ private fun saveVideoToGallery(context: android.content.Context, source: File): 
     val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
         ?: throw java.io.IOException("Could not create Gallery entry.")
     try {
+        var copiedBytes = 0L
         resolver.openOutputStream(uri, "w")?.use { output ->
-            source.inputStream().use { input -> input.copyTo(output) }
+            source.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    copiedBytes += count
+                }
+                output.flush()
+            }
         } ?: throw java.io.IOException("Could not open Gallery output stream.")
+        check(copiedBytes == source.length() && copiedBytes > 0L) {
+            "Gallery copy is incomplete."
+        }
         val published = ContentValues().apply {
             put(MediaStore.Video.Media.IS_PENDING, 0)
         }

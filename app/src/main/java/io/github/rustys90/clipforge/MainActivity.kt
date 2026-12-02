@@ -110,7 +110,22 @@ private fun AppNavigation() {
                 val info = withContext(Dispatchers.IO) {
                     videoEngine.getVideoInfo(s.videoPath)
                 }
-                val durationMs = info?.durationMs ?: 0L
+                // FFprobe may return zero for some phone-recorded/container videos.
+                // Fall back to Android's MediaMetadataRetriever before starting analysis.
+                val durationMs = info?.durationMs?.takeIf { it > 0L } ?: withContext(Dispatchers.IO) {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(s.videoPath)
+                        retriever.extractMetadata(
+                            android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
+                        )?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    } catch (e: Exception) {
+                        Log.w("MDSMomentAI", "Could not read video duration", e)
+                        0L
+                    } finally {
+                        try { retriever.release() } catch (_: Exception) { }
+                    }
+                }
 
                 // Generate waveform in background
                 scope.launch(Dispatchers.IO) {

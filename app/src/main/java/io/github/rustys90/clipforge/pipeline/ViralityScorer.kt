@@ -104,7 +104,7 @@ object ViralityScorer {
                     ))
                 }
             }
-            found.distinctBy { it.startMs / 3000L }.take(3).ifEmpty { null }
+            found.distinctBy { it.startMs / 3000L }.take(3).takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
             Log.w(TAG, "Gemini moment detection failed; using offline picker", e)
             null

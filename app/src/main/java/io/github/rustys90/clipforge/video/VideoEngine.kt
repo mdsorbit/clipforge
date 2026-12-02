@@ -293,7 +293,7 @@ class VideoEngine(private val context: Context) {
         // Add subtitle burn-in if provided
         if (assPath != null) {
             val escapedPath = assPath.replace(":", "\\:").replace("'", "\\'")
-            vf += ",subtitles='$escapedPath'"
+            vf += ",subtitles='$escapedPath':fontsdir='/system/fonts'"
         }
 
         val enc = videoEncoder()

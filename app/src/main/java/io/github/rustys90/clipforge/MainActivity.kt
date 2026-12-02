@@ -140,6 +140,7 @@ private fun AppNavigation() {
                             "Saved to Gallery: Movies/MDS Moment AI",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
+                        true
                     } catch (e: Exception) {
                         Log.e("MainActivity", "Failed to save export to Gallery", e)
                         android.widget.Toast.makeText(
@@ -147,7 +148,7 @@ private fun AppNavigation() {
                             "Gallery save failed: ${e.message}",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
-                        throw e
+                        false
                     }
                 }
             )

@@ -393,7 +393,6 @@ fun EditorScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         gallerySaveFailed = false
-                        autoExportPaused = false
                         val clip = uiState.selectedClip
                         if (clip != null) {
                             val retryPath = File(context.cacheDir, "MDS_Moment_AI_gallery_retry_${System.currentTimeMillis()}.mp4").absolutePath
@@ -405,7 +404,6 @@ fun EditorScreen(
                         autoExportQueue = emptyList()
                         autoExportIndex = 0
                         autoExportStarted = true
-                        autoExportPaused = false
                     }) { Text("Reset queue") }
                 }
             }

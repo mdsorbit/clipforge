@@ -9,6 +9,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #define TAG "MDSMomentWhisper"
@@ -205,9 +206,9 @@ std::string transcribe(struct whisper_context* ctx, const char* path, jobject li
             if (!token || !*token || token[0] == '<') continue;
             const bool beginsWord = token[0] == ' ' || token[0] == '\n' || token[0] == '\t';
             if (beginsWord && !current.empty()) flush();
-            if (current.empty()) currentStart = whisper_full_get_token_t0(ctx, i, j);
+            if (current.empty()) currentStart = whisper_full_get_token_data(ctx, i, j).t0;
             current += token;
-            currentEnd = whisper_full_get_token_t1(ctx, i, j);
+            currentEnd = whisper_full_get_token_data(ctx, i, j).t1;
         }
         flush();
     }

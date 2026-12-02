@@ -107,12 +107,8 @@ fun EditorScreen(
         }
     }
 
-    // A failed export must stop the queue cleanly. Do not auto-retry in a
-    // recomposition loop: keep the error visible and let the user retry manually.
-    LaunchedEffect(uiState.state, uiState.errorMessage) {
-        if (uiState.state == EditorState.ERROR && autoExportQueue.isNotEmpty()) {
-        }
-    }
+    // Export errors leave the queue index unchanged; only explicit Retry
+    // or Reset actions below can move the queue forward again.
 
     // Save each completed export, then automatically start the next best clip.
     LaunchedEffect(uiState.exportedPath) {
@@ -374,13 +370,13 @@ fun EditorScreen(
                                 }
                             },
                             enabled = uiState.selectedClip != null && uiState.state != EditorState.EXPORTING
-                        ) { Text("Retry export") }
+                        ) { Text("Retry export & save") }
                         TextButton(
                             onClick = {
                                 autoExportQueue = emptyList()
                                 autoExportIndex = 0
                                 autoExportStarted = true
-                                        viewModel.clearError()
+                                viewModel.clearError()
                             }
                         ) { Text("Reset queue") }
                         TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
@@ -398,7 +394,7 @@ fun EditorScreen(
                             val retryPath = File(context.cacheDir, "MDS_Moment_AI_gallery_retry_${System.currentTimeMillis()}.mp4").absolutePath
                             viewModel.exportSelected(retryPath)
                         }
-                    }, enabled = uiState.selectedClip != null) { Text("Retry Gallery save") }
+                    }, enabled = uiState.selectedClip != null) { Text("Retry export & Gallery save") }
                     TextButton(onClick = {
                         gallerySaveFailed = false
                         autoExportQueue = emptyList()

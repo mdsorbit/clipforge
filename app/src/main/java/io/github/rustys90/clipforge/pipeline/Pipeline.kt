@@ -145,7 +145,7 @@ class Pipeline(
                     } else fallback
                 }
                 onProgress(1.0f)
-                words
+                CaptionTimingNormalizer.normalize(words)
             } finally {
                 engine.close()
                 wavFile.delete()
@@ -705,7 +705,7 @@ class Pipeline(
                     )
                     // MrBeast-style: extra-bold white, active word green
                     sb.appendLine(
-                        "Style: Default,Arial Black,76,&H00FFFFFF,&H0000FF00,&H00000000,&H80000000," +
+                        "Style: Default,Noto Sans Devanagari,76,&H00FFFFFF,&H0000FF00,&H00000000,&H80000000," +
                                 "1,0,0,0,100,100,1,0,1,4,0,7,10,10,10,1"
                     )
                 }

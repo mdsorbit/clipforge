@@ -166,8 +166,28 @@ class EditorViewModel : ViewModel() {
                         words, _uiState.value.durationMs, targetSeconds, key
                     )
                 }
-                val picked = geminiMoments
-                    ?: clipPicker?.pickClips(path, words, _uiState.value.durationMs, targetSeconds).orEmpty()
+                val durationMs = _uiState.value.durationMs
+                // An empty Gemini response is not a successful result: fall back to
+                // the on-device picker instead of leaving the editor with no moments.
+                val pickedByEngine = geminiMoments?.takeIf { it.isNotEmpty() }
+                    ?: clipPicker?.pickClips(path, words, durationMs, targetSeconds).orEmpty()
+                // If speech recognition returns no words (or the picker finds no
+                // candidate), still create a safe video segment so export can proceed.
+                val picked = if (pickedByEngine.isNotEmpty()) {
+                    pickedByEngine
+                } else if (durationMs > 0L) {
+                    val fallbackEnd = (targetSeconds * 1000L).coerceAtMost(durationMs)
+                    listOf(
+                        Clip(
+                            id = java.util.UUID.randomUUID().toString(),
+                            startMs = 0L,
+                            endMs = fallbackEnd,
+                            label = "Fallback clip"
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
                 // Rank the proposed moments (Gemini checklist when keyed, local heuristics otherwise).
                 val ranked = io.github.rustys90.clipforge.pipeline.ViralityScorer
                     .rank(words, picked, geminiApiKey)

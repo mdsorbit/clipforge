@@ -155,7 +155,12 @@ std::string transcribe(struct whisper_context* ctx, const char* path, jobject li
     ProgressData progress;
     makeProgressData(env, listener, progress);
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.n_threads = std::max(2, static_cast<int>(std::thread::hardware_concurrency()) - 1);
+    // Keep inference responsive on mid-range Android phones. Using every
+    // available core can cause thermal throttling and make the editor appear
+    // frozen; cap Whisper to a small, predictable worker pool.
+    const unsigned int cores = std::thread::hardware_concurrency();
+    const int recommendedThreads = cores > 1 ? static_cast<int>(cores) - 1 : 2;
+    params.n_threads = std::clamp(recommendedThreads, 2, 4);
     params.language = "auto";
     params.detect_language = true;
     params.translate = false;

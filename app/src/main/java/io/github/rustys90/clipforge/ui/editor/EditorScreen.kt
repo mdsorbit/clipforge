@@ -95,14 +95,22 @@ fun EditorScreen(
             autoExportStarted = true
             autoExportQueue = uiState.clips.take(3).map { it.id }
             autoExportIndex = 0
-            uiState.clips.firstOrNull()?.let { first ->
+            autoExportQueue.firstOrNull()?.let { firstId ->
                 val out = File(
                     context.cacheDir,
                     "MDS_Moment_AI_1_${System.currentTimeMillis()}.mp4"
                 ).absolutePath
-                viewModel.selectClip(first.id)
+                viewModel.selectClip(firstId)
                 viewModel.exportSelected(out)
             }
+        }
+    }
+
+    // A failed export must stop the queue cleanly. Do not auto-retry in a
+    // recomposition loop: keep the error visible and let the user retry manually.
+    LaunchedEffect(uiState.state, uiState.errorMessage) {
+        if (uiState.state == EditorState.ERROR && autoExportQueue.isNotEmpty()) {
+            autoExportQueue = emptyList()
         }
     }
 

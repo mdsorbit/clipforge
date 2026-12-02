@@ -71,14 +71,14 @@ object ViralityScorer {
 
     /** Offline multilingual signals shared by the score and its explanation. */
     private val hookPhraseRegex = Regex(
-        """(?<![\\p{L}\\p{N}])(?:क्या|क्यों|कैसे|कब|कहाँ|कौन|किसने|किसका|किसलिए|सोचिए|मान\\s+लो|अगर|लेकिन|सच|अचानक|रुको|ध्यान|देखो|सुनो|राज|खुलासा|यकीन|गलती|खतरा|आखिर|why|how|what|imagine|suppose|secret|truth|wait|stop|never|mistake|shocking|suddenly|however|but)(?![\\p{L}\\p{N}])""",
+        """(?<![\p{L}\p{N}])(?:क्या|क्यों|कैसे|कब|कहाँ|कौन|किसने|किसका|किसलिए|सोचिए|मान\s+लो|अगर|लेकिन|सच|अचानक|रुको|ध्यान|देखो|सुनो|राज|खुलासा|यकीन|गलती|खतरा|आखिर|why|how|what|imagine|suppose|secret|truth|wait|stop|never|mistake|shocking|suddenly|however|but)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE
     )
     private val directAddressRegex = Regex(
-        """(?<![\\p{L}\\p{N}])(?:you|your|आप|आपको|आपका|आपकी|तुम|तुम्हें|तुम्हारा|तुम्हारी|हम|हमारा|हमारी|मुझे|मेरे)(?![\\p{L}\\p{N}])""",
+        """(?<![\p{L}\p{N}])(?:you|your|आप|आपको|आपका|आपकी|तुम|तुम्हें|तुम्हारा|तुम्हारी|हम|हमारा|हमारी|मुझे|मेरे)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE
     )
-    private val numberRegex = Regex("""\\d+""")
+    private val numberRegex = Regex("""\d+""")
 
     /** Heuristic virality score 0..1 — multilingual, offline, no key needed. */
     fun scoreHeuristic(words: List<CaptionWord>, clip: Clip): Double {

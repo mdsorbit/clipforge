@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d1b"><title>MDS Moment AI — Find your best moments</title>
+<style>
+:root{color-scheme:dark;--bg:#080d1b;--panel:#101a2e;--line:#243450;--muted:#91a1ba;--blue:#4e8cff;--cyan:#6ee7f9}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -10%,#18345d 0,transparent 42%),var(--bg);color:#f5f8ff;font:15px/1.5 Inter,system-ui,Arial,sans-serif}button,input{font:inherit}.wrap{max-width:1040px;margin:auto;padding:24px 18px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:46px}.brand{font-weight:800;letter-spacing:.2px}.brand span{color:var(--cyan)}.pill{border:1px solid var(--line);border-radius:30px;padding:7px 12px;color:#b9c8df;font-size:12px}.hero{max-width:720px;margin:0 auto 28px;text-align:center}.eyebrow{color:var(--cyan);font-size:12px;letter-spacing:2px;font-weight:800}.hero h1{font-size:clamp(34px,7vw,58px);line-height:1.04;margin:14px 0}.hero p{color:var(--muted);font-size:16px}.panel{background:linear-gradient(145deg,#121e34,#0d1628);border:1px solid var(--line);border-radius:22px;padding:22px;margin:18px 0;box-shadow:0 18px 50px #0003}.label{display:block;color:#c6d4e9;font-weight:700;margin-bottom:9px}.keyrow{display:flex;gap:10px}.keyrow input{flex:1;min-width:0}.field,input[type=password],input[type=text]{width:100%;background:#081222;border:1px solid #30425f;border-radius:12px;color:#fff;padding:13px;outline:none}.field:focus,input:focus{border-color:var(--blue)}.hint{font-size:12px;color:var(--muted);margin-top:8px}.drop{display:block;text-align:center;border:1.5px dashed #486187;border-radius:16px;padding:30px 16px;background:#0a1425;cursor:pointer}.drop strong{display:block;font-size:18px;margin-bottom:5px}.drop small{color:var(--muted)}input[type=file]{display:none}.primary{border:0;border-radius:12px;padding:13px 20px;background:linear-gradient(100deg,#367cff,#5b9bff);color:white;font-weight:800;cursor:pointer}.primary:disabled{opacity:.45;cursor:not-allowed}.secondary{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#14223a;color:#eaf2ff;cursor:pointer}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.status{color:var(--cyan);min-height:24px;margin-top:14px}.error{color:#ff9c9c}.progress{height:6px;background:#1c2a41;border-radius:9px;overflow:hidden;margin-top:10px}.bar{height:100%;width:0;background:linear-gradient(90deg,#4e8cff,#6ee7f9);transition:width .3s}.resultgrid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}.video{width:100%;max-height:480px;background:#000;border-radius:14px}.moment{display:flex;gap:12px;align-items:center;padding:13px;border:1px solid var(--line);border-radius:13px;margin:10px 0;background:#0b1628}.moment b{display:block}.moment small{color:var(--muted)}.time{font-variant-numeric:tabular-nums;color:var(--cyan);font-size:13px}.foot{color:#71819b;font-size:12px;text-align:center;margin-top:28px}.notice{font-size:12px;color:#c1cce0;background:#0a1425;border:1px solid var(--line);padding:12px;border-radius:12px;margin-top:14px}a{color:#8eb9ff}@media(max-width:760px){.resultgrid{grid-template-columns:1fr}.top{margin-bottom:34px}.panel{padding:17px}.keyrow{flex-direction:column}.keyrow button{width:100%}}
+</style></head>
+<body><main class="wrap">
+<header class="top"><div class="brand">MDS <span>MOMENT AI</span></div><div class="pill">GEMINI · FREE QUOTA MODE</div></header>
+<section class="hero"><div class="eyebrow">YOUR VIDEO. THE BEST MOMENTS.</div><h1>Turn long videos into<br><span style="color:#7db5ff">short-worthy moments.</span></h1><p>Upload a video and let Gemini find up to 3 strong moments with timestamps.</p></section>
+<section class="panel">
+<label class="label" for="apiKey">Your Gemini API key</label><div class="keyrow"><input id="apiKey" type="password" placeholder="Paste your Gemini API key" autocomplete="off"><button class="secondary" id="toggleKey" type="button">Show</button></div>
+<div class="hint">Key stays in this browser tab only and is cleared when the tab session ends. Never paste a key on a shared device.</div>
+<div class="notice">Personal prototype: the browser sends your key directly to Google Gemini. It is not a private multi-user service yet. Google Free Tier limits apply; quota errors stop the job. No paid fallback is used.</div>
+</section>
+<section class="panel">
+<label class="label">Choose your video</label><label class="drop" for="videoFile"><strong id="fileTitle">＋ Select a video</strong><small id="fileMeta">MP4, MOV or WebM · Choose a file from your device</small></label><input id="videoFile" type="file" accept="video/*">
+<div class="actions"><button class="primary" id="analyze" disabled>✦ Find my 3 best moments</button><button class="secondary" id="clear">Reset</button></div>
+<div class="status" id="status" role="status">Add your API key and a video to begin.</div><div class="progress"><div class="bar" id="bar"></div></div>
+</section>
+<section class="panel" id="results" hidden><h2 style="margin-top:0">Your detected moments</h2><div class="resultgrid"><video class="video" id="preview" controls playsinline></video><div id="momentList"></div></div><div class="hint">Tap a moment to seek the preview to its start time. These are AI-selected timestamps; this first web build does not export separate MP4 clips yet.</div></section>
+<p class="foot">MDS Moment AI · Built for creators · <a href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noreferrer">Gemini rate limits</a></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);let selectedFile=null,videoUrl=null;
+const key=$('apiKey'),file=$('videoFile'),analyze=$('analyze'),status=$('status'),bar=$('bar');
+key.value=sessionStorage.getItem('mds_gemini_key')||'';
+key.addEventListener('input',()=>{sessionStorage.setItem('mds_gemini_key',key.value.trim());refresh()});
+$('toggleKey').onclick=()=>{key.type=key.type==='password'?'text':'password';$('toggleKey').textContent=key.type==='password'?'Show':'Hide'};
+file.onchange=()=>{selectedFile=file.files?.[0]||null;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=selectedFile?URL.createObjectURL(selectedFile):null;$('fileTitle').textContent=selectedFile?selectedFile.name:'＋ Select a video';$('fileMeta').textContent=selectedFile?((selectedFile.size/1048576).toFixed(1)+' MB · '+(selectedFile.type||'video')):'MP4, MOV or WebM · Choose a file from your device';$('results').hidden=true;refresh()};
+function refresh(){analyze.disabled=!(key.value.trim()&&selectedFile)}
+function setStatus(s,err=false){status.textContent=s;status.className='status'+(err?' error':'')}
+function setProgress(n){bar.style.width=n+'%'}
+function seconds(t){let s=Math.max(0,Math.floor(Number(t)||0));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+async function uploadVideo(apiKey,video){
+ const meta={file:{display_name:video.name}};
+ const form=new FormData();form.append('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}));form.append('file',video,video.name);
+ const res=await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files?key='+encodeURIComponent(apiKey),{method:'POST',headers:{'X-Goog-Upload-Protocol':'multipart'},body:form});
+ if(!res.ok)throw new Error(await apiError(res));return (await res.json()).file;
+}
+async function apiError(res){let body='';try{body=await res.text()}catch{};if(res.status===429||res.status===403)return 'Gemini quota/rate limit reached or API access denied. No paid fallback was used. Check your Google AI Studio quota and try again later. '+body.slice(0,260);return 'Gemini request failed ('+res.status+'). '+body.slice(0,350)}
+async function waitForFile(apiKey,name){for(let i=0;i<40;i++){const r=await fetch('https://generativelanguage.googleapis.com/v1beta/'+name+'?key='+encodeURIComponent(apiKey));if(!r.ok)throw new Error(await apiError(r));const f=await r.json();if(f.state==='ACTIVE')return f;if(f.state==='FAILED')throw new Error('Google could not process this video file. Try a shorter MP4.');setStatus('Gemini is preparing your video… ('+(i+1)+'/40)');await new Promise(resolve=>setTimeout(resolve,3000))}throw new Error('Video processing took too long. Try a shorter or smaller video.')}
+function extractJson(text){const clean=text.replace(/```json/gi,'').replace(/```/g,'').trim();const a=clean.indexOf('{'),b=clean.lastIndexOf('}');if(a<0||b<a)throw new Error('Gemini returned an unexpected response. Please try again.');return JSON.parse(clean.slice(a,b+1))}
+analyze.onclick=async()=>{const apiKey=key.value.trim();if(!apiKey||!selectedFile)return;analyze.disabled=true;$('results').hidden=true;setProgress(4);setStatus('Uploading video securely to Google Gemini…');try{
+ const uploaded=await uploadVideo(apiKey,selectedFile);setProgress(28);if(!uploaded?.name)throw new Error('Google did not return a video file reference.');
+ const active=await waitForFile(apiKey,uploaded.name);setProgress(62);setStatus('Gemini is watching your video and selecting moments…');
+ const prompt='Analyze this video and find up to 3 strongest short-form moments. Return ONLY valid JSON with schema {"moments":[{"start_seconds":number,"end_seconds":number,"title":"short title","reason":"why this moment is engaging"}]}. Choose self-contained moments, avoid overlapping moments, keep each between 15 and 60 seconds when video length allows, never exceed the video duration, sort by start_seconds, and return fewer than 3 if there are not 3 good moments. Timestamps must be numeric seconds.';
+ const url='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(apiKey);
+ const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{file_data:{mime_type:active.mimeType||selectedFile.type||'video/mp4',file_uri:active.uri}},{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})});
+ if(!response.ok)throw new Error(await apiError(response));const payload=await response.json();const answer=payload.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';const data=extractJson(answer);const moments=(data.moments||[]).filter(m=>Number.isFinite(Number(m.start_seconds))&&Number(m.end_seconds)>Number(m.start_seconds)).slice(0,3);
+ if(!moments.length)throw new Error('Gemini did not find a usable moment in this video. Try another video.');
+ setProgress(100);setStatus('Done — '+moments.length+' moment(s) found.');$('preview').src=videoUrl;$('momentList').innerHTML='';
+ moments.forEach((m,i)=>{const start=Math.max(0,Number(m.start_seconds));const end=Math.max(start,Number(m.end_seconds));const card=document.createElement('button');card.className='moment secondary';card.style.width='100%';card.style.textAlign='left';card.innerHTML='<div><span class="time">'+seconds(start)+' – '+seconds(end)+'</span><b>Moment '+(i+1)+': '+escapeHtml(m.title||'Highlight')+'</b><small>'+escapeHtml(m.reason||'AI-selected highlight')+'</small></div>';card.onclick=()=>{$('preview').currentTime=start;$('preview').play().catch(()=>{})};$('momentList').appendChild(card)});
+ $('results').hidden=false;
+ }catch(e){setProgress(0);setStatus(e.message||'Something went wrong. Please try again.',true)}finally{refresh()}};
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('clear').onclick=()=>{file.value='';selectedFile=null;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=null;$('fileTitle').textContent='＋ Select a video';$('fileMeta').textContent='MP4, MOV or WebM · Choose a file from your device';$('results').hidden=true;setProgress(0);setStatus('Add your API key and a video to begin.');refresh()};
+refresh();
+</script></body></html>

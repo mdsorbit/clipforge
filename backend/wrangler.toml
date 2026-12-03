@@ -1,0 +1,6 @@
+name = "mds-moment-ai-api"
+main = "worker.js"
+compatibility_date = "2026-12-03"
+
+[vars]
+ALLOWED_ORIGIN = "https://mdsorbit.github.io"

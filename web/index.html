@@ -11,8 +11,8 @@
 <header class="top"><div class="brand">MDS <span>MOMENT AI</span></div><div class="pill">GEMINI · FREE QUOTA MODE</div></header>
 <section class="hero"><div class="eyebrow">YOUR VIDEO. THE BEST MOMENTS.</div><h1>Turn long videos into<br><span style="color:#7db5ff">short-worthy moments.</span></h1><p>Upload a video and let Gemini find up to 3 strong moments with timestamps.</p></section>
 <section class="panel">
-<label class="label" for="apiKey">Your Gemini API key</label><div class="keyrow"><input id="apiKey" type="password" placeholder="Paste your Gemini API key" autocomplete="off"><button class="secondary" id="toggleKey" type="button">Show</button></div>
-<div class="hint">Key stays in this browser tab only and is cleared when the tab session ends. Never paste a key on a shared device.</div>
+<label class="label" for="apiKey">Your Gemini API key</label><div class="keyrow"><input id="apiKey" type="password" placeholder="Paste your Gemini API key" autocomplete="off"><button class="secondary" id="toggleKey" type="button">Show</button><button class="primary" id="saveKey" type="button">Save API Key</button></div>
+<div class="hint" id="keyStatus">API key is saved only for this tab session. Use Save API Key to keep it on this device.</div>
 <div class="notice">Personal prototype: the browser sends your key directly to Google Gemini. It is not a private multi-user service yet. Google Free Tier limits apply; quota errors stop the job. No paid fallback is used.</div>
 </section>
 <section class="panel">
@@ -26,8 +26,9 @@
 <script>
 const $=id=>document.getElementById(id);let selectedFile=null,videoUrl=null,activeYoutubeUrl='';
 const key=$('apiKey'),file=$('videoFile'),analyze=$('analyze'),status=$('status'),bar=$('bar');
-key.value=sessionStorage.getItem('mds_gemini_key')||'';
+key.value=localStorage.getItem('mds_gemini_key')||sessionStorage.getItem('mds_gemini_key')||'';
 key.addEventListener('input',()=>{sessionStorage.setItem('mds_gemini_key',key.value.trim());refresh()});
+$('saveKey').onclick=()=>{const v=key.value.trim();if(!v){$('keyStatus').textContent='Paste your Gemini API key first.';return}try{localStorage.setItem('mds_gemini_key',v);sessionStorage.setItem('mds_gemini_key',v);$('keyStatus').textContent='API key saved on this device in this browser.'}catch(e){$('keyStatus').textContent='Could not save in browser storage: '+e.message}};
 $('toggleKey').onclick=()=>{key.type=key.type==='password'?'text':'password';$('toggleKey').textContent=key.type==='password'?'Show':'Hide'};
 file.onchange=()=>{selectedFile=file.files?.[0]||null;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=selectedFile?URL.createObjectURL(selectedFile):null;$('fileTitle').textContent=selectedFile?selectedFile.name:'＋ Select a video';$('fileMeta').textContent=selectedFile?((selectedFile.size/1048576).toFixed(1)+' MB · '+(selectedFile.type||'video')):'MP4, MOV or WebM · Choose a file from your device';$('results').hidden=true;refresh()};
 function refresh(){analyze.disabled=!(key.value.trim()&&(selectedFile||validYoutubeUrl($('youtubeUrl').value)))}

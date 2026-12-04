@@ -89,7 +89,7 @@ object ViralityScorer {
 
         // Direct address in English and Hindi (the app's primary audience).
         val directAddress = Regex(
-            "(?i)(\\\\b(?:you|your|aap|aapka|aapki|aapko|tum|tumhara|tumhari|tumhe|tera|teri|tu)\\\\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|तुम्हारी|तुम्हें|तुमको|तू|तेरा|तेरी)"
+            "(?i)(\\b(?:you|your|aap|aapka|aapki|aapko|tum|tumhara|tumhari|tumhe|tera|teri|tu)\\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|तुम्हारी|तुम्हें|तुमको|तू|तेरा|तेरी)"
         ).findAll(text).count()
         score += (directAddress / 4.0).coerceIn(0.0, 1.0) * 0.20
 
@@ -118,7 +118,7 @@ object ViralityScorer {
         val hookWords = inClip.count { it.startMs < clip.startMs + 3000 }
         val marks = text.count { it == '?' } + text.count { it == '!' }
         val directAddress = Regex(
-            "(?i)(\\\\b(?:you|your|aap|aapka|aapki|aapko|tum|tumhara|tumhari|tumhe|tera|teri|tu)\\\\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|तुम्हारी|तुम्हें|तुमको|तू|तेरा|तेरी)"
+            "(?i)(\\b(?:you|your|aap|aapka|aapki|aapko|tum|tumhara|tumhari|tumhe|tera|teri|tu)\\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|तुम्हारी|तुम्हें|तुमको|तू|तेरा|तेरी)"
         ).findAll(text).count()
         val nums = "\\d".toRegex().findAll(text).count()
         val caps = inClip.count { w ->

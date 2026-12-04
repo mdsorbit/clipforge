@@ -9,7 +9,7 @@ import yt_dlp
 from faster_whisper import WhisperModel
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB = ROOT / "web"
+WEB = ROOT / "web"\nif not WEB.exists():\n    WEB = ROOT.parent / "web"
 MAX_BYTES = int(os.getenv("MAX_UPLOAD_MB", "500")) * 1024 * 1024
 MODEL_SIZE = os.getenv("WHISPER_MODEL", "base")
 app = FastAPI(title="MDS Moment AI", version="0.1.0")
@@ -83,7 +83,7 @@ def build_short(source, folder, target, aspect, caption_style, language):
     total=duration_of(source)
     if total > 4*60*60: raise ValueError("Maximum supported video length 4 hours hai.")
     model=get_model()
-    segments_iter, info=model.transcribe(str(source), beam_size=1, vad_filter=True, word_timestamps=False, language=None if language in ("hi","hinglish") else language)
+    segments_iter, info=model.transcribe(str(source), beam_size=1, vad_filter=True, word_timestamps=False, language=None if language == "hinglish" else language)
     segments=[]
     for s in segments_iter:
         segments.append({"start":float(s.start),"end":float(s.end),"text":s.text})

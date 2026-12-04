@@ -8,6 +8,7 @@ from typing import Optional
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.background import BackgroundTask
 import yt_dlp
 from faster_whisper import WhisperModel
@@ -26,7 +27,7 @@ ALLOWED_STYLES = {"bold", "clean", "minimal"}
 
 app = FastAPI(title="MDS Moment AI", version="0.2.0")
 app.add_middleware(
-    __import__("fastapi").middleware.cors.CORSMiddleware,
+    CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
     allow_methods=["GET", "POST"],
     allow_headers=["*"],

@@ -15,6 +15,9 @@ private const val TAG = "ViralityScorer"
 /** Checklist labels for the Gemini judge (must stay in prompt order). */
 private val GEMINI_LABELS = listOf("Hook", "Quotable", "Energy", "Complete", "Pacing", "Takeaway")
 
+/** Current stable Flash model listed in Google's Gemini API model catalogue. */
+private const val GEMINI_MODEL = "gemini-3.8-flash"
+
 /** A clip with its score and the auditable breakdown behind it. */
 data class RankedClip(
     val clip: Clip,
@@ -84,9 +87,11 @@ object ViralityScorer {
         val marks = text.count { it == '?' } + text.count { it == '!' }
         score += (marks / 3.0).coerceIn(0.0, 1.0) * 0.20
 
-        // Direct address: "you"
-        val you = "\\byou\\b".toRegex(RegexOption.IGNORE_CASE).findAll(text).count()
-        score += (you / 4.0).coerceIn(0.0, 1.0) * 0.20
+        // Direct address in English and Hindi (the app's primary audience).
+        val directAddress = Regex(
+            "(?i)(\\\\b(?:you|your|aap|aapka|aapki|aapko|tum|tumhara|tumhari|tumhe|tera|teri|tu)\\\\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|तुम्हारी|तुम्हें|तुमको|तू|तेरा|तेरी)"
+        ).findAll(text).count()
+        score += (directAddress / 4.0).coerceIn(0.0, 1.0) * 0.20
 
         // Concrete numbers/stats read as authoritative
         val nums = "\\d".toRegex().findAll(text).count()
@@ -112,7 +117,9 @@ object ViralityScorer {
 
         val hookWords = inClip.count { it.startMs < clip.startMs + 3000 }
         val marks = text.count { it == '?' } + text.count { it == '!' }
-        val you = "\\byou\\b".toRegex(RegexOption.IGNORE_CASE).findAll(text).count()
+        val directAddress = Regex(
+            "(?i)(\\\\b(?:you|your|aap|aapka|aapki|aapko|tum|tumhara|tumhari|tumhe|tera|teri|tu)\\\\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|तुम्हारी|तुम्हें|तुमको|तू|तेरा|तेरी)"
+        ).findAll(text).count()
         val nums = "\\d".toRegex().findAll(text).count()
         val caps = inClip.count { w ->
             w.text.length > 2 && w.text.all { c -> !c.isLetter() || c.isUpperCase() }
@@ -121,7 +128,7 @@ object ViralityScorer {
         return listOf(
             ScoreItem("Hook", hookWords >= 4),
             ScoreItem("Curiosity", marks >= 2),
-            ScoreItem("Direct", you >= 2),
+            ScoreItem("Direct", directAddress >= 2),
             ScoreItem("Numbers", nums >= 2),
             ScoreItem("Emphasis", caps >= 2),
         )
@@ -148,13 +155,15 @@ object ViralityScorer {
                 }
             }
             val prompt = """
-                You are a judge for viral short-form video. For each clip, answer YES or NO to each checklist item:
+                You are a multilingual judge for viral short-form video, especially Hindi and Hinglish content.
+                Understand Hindi, Hinglish, and English naturally; do not penalize a clip for not being in English.
+                For each clip, answer YES or NO to each checklist item:
                 1. HOOK: does the clip open with a strong hook in the first 3 seconds?
-                2. QUOTABLE: does it contain a quotable one-liner or a surprising/contrarian claim?
+                2. QUOTABLE: does it contain a memorable line, surprising claim, or useful insight?
                 3. ENERGY: is there an emotional peak, laughter, or emphatic moment? (marked [LAUGHTER], [LOUD], [EMPHASIS])
                 4. COMPLETE: does the clip express one complete thought, not trailing off mid-sentence?
                 5. PACING: is the pacing tight, with no slow start or filler?
-                6. TAKEAWAY: does the viewer leave with a clear takeaway or punchline?
+                6. TAKEAWAY: does the viewer leave with a clear takeaway, punchline, or curiosity?
 
                 Reply with ONLY a JSON object mapping each CLIP id to an array of 6 booleans, e.g. {"abc-123": [true, false, true, true, true, false]}.
 
@@ -173,7 +182,7 @@ object ViralityScorer {
                 .toString()
 
             val conn = URL(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+                "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent"
             ).openConnection() as HttpURLConnection
             try {
                 conn.requestMethod = "POST"

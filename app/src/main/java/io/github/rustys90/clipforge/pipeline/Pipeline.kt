@@ -211,37 +211,20 @@ class Pipeline(
                 windowStart += stepMs
             }
 
-            // Topic boundaries (TextTiling): prefer clip ends at topic shifts
-            val topicBounds = try {
-                TextTiling.computeBoundaries(words)
-            } catch (e: Exception) {
-                Log.w(TAG, "TextTiling failed", e)
-                emptyList()
-            }
-
-            // Pick top 3 non-overlapping candidates, snapping edges to scene cuts
-            // and then to complete thoughts (sentence boundaries)
+            // Pick up to 3 non-overlapping candidates. Keep the selected duration
+            // exact: scene snapping may move the start, but the end is always
+            // start + targetMs. This guarantees 30-second exports when the source
+            // video is at least 30 seconds long.
             val sorted = candidates.sortedByDescending { it.third }
             val picked = mutableListOf<Pair<Long, Long>>()
-            for ((start, end, _) in sorted) {
+            for ((start, _, _) in sorted) {
                 if (picked.size >= 3) break
-                val s = snapToScene(start, sceneCuts, durationMs)
-                var e = snapToScene(end, sceneCuts, durationMs)
-                if (e <= s + 5000) e = end // snapping collapsed the clip; keep original end
-                // Complete-thought trim: extend/shrink edges to sentence boundaries
-                var (ts, te) = trimToCompleteThought(s, e, words, durationMs)
-                // Topic-boundary ending: nudge the end to a nearby topic shift
-                // (forward up to 2.5s, or back up to 1s so we never break the
-                // complete thought we just formed)
-                val tb = topicBounds.minByOrNull { abs(it - te) }
-                if (tb != null && tb >= te - 1000 && tb <= te + 2500 &&
-                    tb > ts + 8000 && abs(tb - te) > 200
-                ) {
-                    te = tb
-                }
-                val overlaps = picked.any { (ps, pe) -> ts < pe && te > ps }
-                if (!overlaps && te > ts + 5000) {
-                    picked.add(ts to te)
+                val latestStart = (durationMs - targetMs).coerceAtLeast(0L)
+                val s = snapToScene(start, sceneCuts, latestStart)
+                val e = s + targetMs
+                val overlaps = picked.any { (ps, pe) -> s < pe && e > ps }
+                if (!overlaps && e <= durationMs) {
+                    picked.add(s to e)
                 }
             }
 
